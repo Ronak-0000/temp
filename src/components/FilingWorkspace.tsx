@@ -1,6 +1,13 @@
 import React, { useState } from 'react';
 import { LegalCase, ExtractedFact } from '../types';
 import { DECODED_RESPONSES } from '../data/mockData';
+import {
+  generateFilingDraftApi,
+  stressTestApi,
+  interpretResponseApi,
+  AIStressTestResponse,
+  AIDecodedResponse,
+} from '../services/api';
 
 interface FilingWorkspaceProps {
   currentCase: LegalCase;
@@ -19,10 +26,68 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
   const [selectedInterpreterSample, setSelectedInterpreterSample] = useState<string>(
     'exemption_pending_investigation'
   );
+  const [customAgencyText, setCustomAgencyText] = useState('');
+  const [customDecodedResult, setCustomDecodedResult] = useState<AIDecodedResponse | null>(null);
+  const [decodingCustom, setDecodingCustom] = useState(false);
+
+  const [generatingDraft, setGeneratingDraft] = useState(false);
+  const [generatedDraftText, setGeneratedDraftText] = useState<string | null>(null);
+
+  const [stressTesting, setStressTesting] = useState(false);
+  const [liveStressResult, setLiveStressResult] = useState<AIStressTestResponse | null>(null);
+
   const [showAddFactModal, setShowAddFactModal] = useState(false);
   const [newFactLabel, setNewFactLabel] = useState('');
   const [newFactValue, setNewFactValue] = useState('');
   const [copiedNotification, setCopiedNotification] = useState(false);
+
+  // Trigger real AI legal draft generation
+  const handleGenerateAIDraft = async () => {
+    setGeneratingDraft(true);
+    try {
+      const res = await generateFilingDraftApi(currentCase);
+      if (res.formalLetter) {
+        setGeneratedDraftText(res.formalLetter);
+      }
+    } catch (err) {
+      console.error('Failed to generate AI draft:', err);
+    } finally {
+      setGeneratingDraft(false);
+    }
+  };
+
+  // Trigger real AI adversarial stress-testing
+  const handleRunStressTest = async () => {
+    setStressTesting(true);
+    try {
+      const res = await stressTestApi(currentCase);
+      setLiveStressResult(res);
+      if (res.score) {
+        onUpdateCase({
+          ...currentCase,
+          score: res.score,
+        });
+      }
+    } catch (err) {
+      console.error('Failed to run AI stress test:', err);
+    } finally {
+      setStressTesting(false);
+    }
+  };
+
+  // Trigger custom response interpretation
+  const handleDecodeAgencyStatement = async () => {
+    if (!customAgencyText.trim()) return;
+    setDecodingCustom(true);
+    try {
+      const res = await interpretResponseApi(customAgencyText, currentCase.category);
+      setCustomDecodedResult(res);
+    } catch (err) {
+      console.error('Failed to decode statement:', err);
+    } finally {
+      setDecodingCustom(false);
+    }
+  };
 
   // Toggle PII mask/unmask
   const togglePiiMask = (id: string) => {
@@ -339,12 +404,21 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                 <h2 className="font-headline font-bold text-[18px] sm:text-[20px]">Live Drafting</h2>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap gap-2">
+                <button
+                  onClick={handleGenerateAIDraft}
+                  disabled={generatingDraft}
+                  className="bg-[#006c4a] hover:bg-[#005137] text-white text-[13px] font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-xs disabled:opacity-70"
+                >
+                  <span className="material-symbols-outlined text-[16px] animate-pulse">auto_awesome</span>
+                  <span>{generatingDraft ? 'Generating Notice...' : 'AI Polish Draft'}</span>
+                </button>
+
                 <button
                   onClick={() => {
-                    navigator.clipboard.writeText(
-                      `RE: Formal Public Records Request under ${currentCase.statute}\nTo: ${currentCase.officer.name}\n\nScope:\n${currentCase.requestScope}`
-                    );
+                    const textToCopy = generatedDraftText ||
+                      `RE: Formal Legal Notice under ${currentCase.statute}\nTo: ${currentCase.officer.name}, ${currentCase.officer.title}\n\nScope:\n${currentCase.requestScope}\n\nDate: ${currentCase.filedDate}`;
+                    navigator.clipboard.writeText(textToCopy);
                     setCopiedNotification(true);
                     setTimeout(() => setCopiedNotification(false), 2000);
                   }}
@@ -353,7 +427,7 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                   <span className="material-symbols-outlined text-[16px]">
                     {copiedNotification ? 'check' : 'content_copy'}
                   </span>
-                  <span>{copiedNotification ? 'Copied!' : 'Copy Text'}</span>
+                  <span>{copiedNotification ? 'Copied!' : 'Copy'}</span>
                 </button>
 
                 <button
@@ -361,7 +435,7 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                   className="bg-[#0F172A] hover:bg-[#1E293B] text-white text-[13px] font-medium px-4 py-2 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
                 >
                   <span className="material-symbols-outlined text-[18px]">download</span>
-                  <span>Download PDF</span>
+                  <span>PDF</span>
                 </button>
               </div>
             </div>
@@ -386,7 +460,7 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                       {currentCase.officer.name}
                     </span>
                     <span className="text-[12px] text-[#64748B] block truncate">
-                      {currentCase.officer.title}
+                      {currentCase.officer.title} • {currentCase.officer.department}
                     </span>
                   </div>
                 </div>
@@ -394,7 +468,7 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                 {/* Request Scope */}
                 <div className="flex flex-col gap-1.5">
                   <div className="flex justify-between items-center">
-                    <label className="text-[13px] font-semibold text-[#1E293B]">Request Scope</label>
+                    <label className="text-[13px] font-semibold text-[#1E293B]">Request Scope & Facts</label>
                     <span className="text-[11px] text-[#94A3B8]">Syncs live</span>
                   </div>
                   <textarea
@@ -408,7 +482,7 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
 
                 {/* Date Range */}
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[13px] font-semibold text-[#1E293B]">Date Range / Incident Date</label>
+                  <label className="text-[13px] font-semibold text-[#1E293B]">Incident / Reference Date</label>
                   <input
                     type="date"
                     value={currentCase.dateRange}
@@ -454,62 +528,68 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
               </div>
 
               {/* Preview Right (7/12) */}
-              <div className="w-full md:w-7/12 p-4 sm:p-6 bg-[#F1F5F9] flex items-center justify-center">
+              <div className="w-full md:w-7/12 p-4 sm:p-6 bg-[#F1F5F9] flex items-center justify-center overflow-y-auto max-h-[580px]">
                 {/* Paper Legal Sheet matching Screenshot 2 */}
                 <div
                   id="legal-document-print-area"
-                  className="w-full max-w-[480px] bg-white border border-[#E2E8F0] shadow-md p-6 sm:p-8 flex flex-col gap-4 font-serif-legal text-[13px] leading-relaxed text-[#334155] aspect-[8.5/11] rounded-sm relative"
+                  className="w-full max-w-[480px] bg-white border border-[#E2E8F0] shadow-md p-6 sm:p-8 flex flex-col gap-4 font-serif-legal text-[13px] leading-relaxed text-[#334155] rounded-sm relative whitespace-pre-wrap"
                 >
-                  <div className="text-right border-b border-[#E2E8F0] pb-3 mb-1">
-                    <p className="font-bold text-[#0F172A]">{currentCase.filedDate || 'October 24, 2024'}</p>
-                  </div>
+                  {generatedDraftText ? (
+                    <div>{generatedDraftText}</div>
+                  ) : (
+                    <>
+                      <div className="text-right border-b border-[#E2E8F0] pb-3 mb-1">
+                        <p className="font-bold text-[#0F172A]">{currentCase.filedDate || 'October 24, 2024'}</p>
+                      </div>
 
-                  <div className="text-[12.5px] leading-tight">
-                    <p className="font-bold text-[#0F172A]">To: {currentCase.officer.name}, PIO</p>
-                    <p>{currentCase.officer.department}</p>
-                    <p>Records Division</p>
-                  </div>
+                      <div className="text-[12.5px] leading-tight">
+                        <p className="font-bold text-[#0F172A]">To: {currentCase.officer.name}</p>
+                        <p>{currentCase.officer.department}</p>
+                        <p>{currentCase.officer.title}</p>
+                      </div>
 
-                  <div className="mt-1">
-                    <p className="font-bold text-[#0F172A] border-b border-[#F1F5F9] pb-1">
-                      RE: Formal Public Records Request under {currentCase.statute}
-                    </p>
-                  </div>
+                      <div className="mt-1">
+                        <p className="font-bold text-[#0F172A] border-b border-[#F1F5F9] pb-1">
+                          RE: Formal Statutory Notice under {currentCase.statute}
+                        </p>
+                      </div>
 
-                  <div className="flex flex-col gap-3 text-[12.5px]">
-                    <p>Dear {currentCase.officer.name.split(' ')[1] || 'Official'},</p>
-                    <p>
-                      Under the provisions of the applicable state open records laws, I am writing to
-                      request access to and copies of the following public records:
-                    </p>
+                      <div className="flex flex-col gap-3 text-[12.5px]">
+                        <p>Dear {currentCase.officer.name.split(' ')[1] || 'Official'},</p>
+                        <p>
+                          Under the provisions of {currentCase.statute}, I am writing to submit this formal notice and demand regarding the following matter:
+                        </p>
 
-                    <ul className="list-disc pl-5 flex flex-col gap-1.5">
-                      <li className="bg-[#82f5c1]/30 px-1 rounded">
-                        {currentCase.requestScope || 'Body worn camera footage and written incident reports.'}
-                      </li>
-                      <li>
-                        Pertaining to incident #4992 on {currentCase.dateRange || 'October 12th, 2023'}.
-                      </li>
-                    </ul>
+                        <ul className="list-disc pl-5 flex flex-col gap-1.5">
+                          <li className="bg-[#82f5c1]/30 px-1 rounded">
+                            {currentCase.requestScope || 'Complete records and relief sought.'}
+                          </li>
+                          {currentCase.dateRange && (
+                            <li>
+                              Pertaining to incident / transaction on {currentCase.dateRange}.
+                            </li>
+                          )}
+                        </ul>
 
-                    {currentCase.hasHardshipClause && (
-                      <p className="bg-[#FEF3C7]/40 border-l-2 border-[#D97706] pl-2 text-[12px] italic text-[#92400E]">
-                        Fee Waiver Justification: I request that all search and duplication fees be waived as the disclosure of these records serves the public interest and news dissemination.
-                      </p>
-                    )}
+                        {currentCase.hasHardshipClause && (
+                          <p className="bg-[#FEF3C7]/40 border-l-2 border-[#D97706] pl-2 text-[12px] italic text-[#92400E]">
+                            Fee Waiver Justification: I request that all search and duplication fees be waived as the disclosure of these records serves the public interest and news dissemination.
+                          </p>
+                        )}
 
-                    <p>
-                      If my request is denied in whole or part, I ask that you justify all deletions by
-                      reference to specific exemptions of the law.
-                    </p>
-                  </div>
+                        <p>
+                          Please acknowledge receipt of this filing within the statutory response period of {currentCase.daysRemaining} days.
+                        </p>
+                      </div>
 
-                  <div className="mt-auto pt-4 border-t border-[#F1F5F9]">
-                    <p>Sincerely,</p>
-                    <p className="font-bold tracking-wider text-[#0F172A] mt-1">
-                      {currentCase.autoRedactEnabled ? '[REDACTED REQUESTER]' : 'Jane Doe (Citizen)'}
-                    </p>
-                  </div>
+                      <div className="mt-auto pt-4 border-t border-[#F1F5F9]">
+                        <p>Sincerely,</p>
+                        <p className="font-bold tracking-wider text-[#0F172A] mt-1">
+                          {currentCase.autoRedactEnabled ? '[REDACTED REQUESTER]' : 'Citizen Requester'}
+                        </p>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -521,9 +601,21 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* Step 5: Stress-Test Card */}
         <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
-          <div className="flex items-center gap-2 text-[#0F172A] border-b border-[#E2E8F0] pb-3">
-            <span className="material-symbols-outlined text-[#006c4a] text-[20px]">health_and_safety</span>
-            <h2 className="font-headline font-bold text-[16px]">Stress-Test</h2>
+          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
+            <div className="flex items-center gap-2 text-[#0F172A]">
+              <span className="material-symbols-outlined text-[#006c4a] text-[20px]">health_and_safety</span>
+              <h2 className="font-headline font-bold text-[16px]">Stress-Test</h2>
+            </div>
+            <button
+              onClick={handleRunStressTest}
+              disabled={stressTesting}
+              className="text-[11px] bg-[#006c4a] text-white hover:bg-[#005137] font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-60"
+            >
+              <span className="material-symbols-outlined text-[13px] animate-spin">
+                {stressTesting ? 'sync' : 'bolt'}
+              </span>
+              <span>{stressTesting ? 'Auditing...' : 'AI Audit'}</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-4">
@@ -551,6 +643,11 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                 <span className="font-headline font-bold text-[18px] text-[#059669] leading-none">
                   {currentCase.score}%
                 </span>
+                {liveStressResult?.grade && (
+                  <span className="text-[10px] font-bold text-[#64748B] mt-0.5">
+                    {liveStressResult.grade}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -559,13 +656,25 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
                 Filing Success Score
               </span>
               <span className="text-[12px] text-[#64748B] block mt-0.5">
-                Based on jurisdictional acceptance rates.
+                {liveStressResult ? 'Audited against counter-arguments' : 'Based on jurisdictional acceptance rates.'}
               </span>
             </div>
           </div>
 
-          {/* Strict Rejection Check Alert Banner */}
-          {!currentCase.hasHardshipClause ? (
+          {/* AI Audit Vulnerabilities List if available */}
+          {liveStressResult && liveStressResult.vulnerabilities?.length > 0 ? (
+            <div className="bg-[#FFFBEB] border border-[#FEF3C7] rounded-lg p-3 flex flex-col gap-2 max-h-36 overflow-y-auto">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#92400E]">
+                Audited Vulnerabilities:
+              </span>
+              {liveStressResult.vulnerabilities.map((v, i) => (
+                <div key={i} className="text-[12px] text-[#92400E] border-b border-[#FDE68A] pb-1.5 last:border-0 last:pb-0">
+                  <p className="font-semibold">{v.title}</p>
+                  <p className="text-[11px] opacity-90">{v.description}</p>
+                </div>
+              ))}
+            </div>
+          ) : !currentCase.hasHardshipClause ? (
             <div className="bg-[#FFFBEB] border border-[#FEF3C7] rounded-lg p-3.5 flex flex-col gap-2">
               <div className="flex items-start gap-2 text-[#92400E]">
                 <span className="material-symbols-outlined text-[18px] mt-0.5">warning</span>
@@ -615,14 +724,14 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
               </span>
             </div>
             <p className="text-[12.5px] text-center text-[#64748B] max-w-[220px]">
-              Statutory deadline for initial agency response.
+              Statutory deadline for initial agency response under {currentCase.statute}.
             </p>
           </div>
 
           <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#64748B] text-[18px]">auto_graph</span>
-              <span className="text-[12.5px] font-medium text-[#475569]">Auto-Escalation</span>
+              <span className="text-[12.5px] font-medium text-[#475569]">Auto-Escalation on Lapse</span>
             </div>
             <button
               onClick={toggleAutoEscalate}
@@ -640,7 +749,7 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
         </div>
 
         {/* Step 7: Response Interpreter Card */}
-        <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+        <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-3.5 shadow-sm">
           <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
             <div className="flex items-center gap-2 text-[#0F172A]">
               <span className="material-symbols-outlined text-[#006c4a] text-[20px]">translate</span>
@@ -652,14 +761,17 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
           </div>
 
           {/* Interactive Response Sample Selector */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
-              Decode Agency Letters:
+          <div className="flex flex-col gap-1">
+            <label className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider">
+              Select Preset or Paste Letter:
             </label>
             <select
               value={selectedInterpreterSample}
-              onChange={(e) => setSelectedInterpreterSample(e.target.value)}
-              className="w-full text-[12px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg p-2 text-[#1E293B] cursor-pointer"
+              onChange={(e) => {
+                setSelectedInterpreterSample(e.target.value);
+                setCustomDecodedResult(null);
+              }}
+              className="w-full text-[12px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg p-1.5 text-[#1E293B] cursor-pointer"
             >
               <option value="exemption_pending_investigation">
                 Agency Claim: Pending Active Investigation Exemption
@@ -676,32 +788,53 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
             </select>
           </div>
 
+          {/* Custom Agency Input & Button */}
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={customAgencyText}
+              onChange={(e) => setCustomAgencyText(e.target.value)}
+              placeholder="Or paste any reply letter line..."
+              className="flex-1 text-[11.5px] border border-[#CBD5E1] rounded-md px-2 py-1 bg-white text-[#1E293B]"
+              onKeyDown={(e) => e.key === 'Enter' && handleDecodeAgencyStatement()}
+            />
+            <button
+              onClick={handleDecodeAgencyStatement}
+              disabled={decodingCustom || !customAgencyText.trim()}
+              className="bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11px] font-medium px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              {decodingCustom ? '...' : 'Decode AI'}
+            </button>
+          </div>
+
           {/* Side-by-side DEPT SAID vs ACTUALLY MEANS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-auto text-[12px]">
-            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-2.5 flex flex-col gap-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-auto text-[12px]">
+            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-2 flex flex-col gap-1">
               <span className="font-bold text-[10px] text-[#64748B] uppercase tracking-wider flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#94A3B8]"></span>
                 Dept Said
               </span>
-              <p className="text-[11.5px] text-[#475569] italic leading-tight line-clamp-3">
-                "{decoded.departmentStatement}"
+              <p className="text-[11px] text-[#475569] italic leading-tight line-clamp-3">
+                "{customDecodedResult?.departmentStatement || decoded.departmentStatement}"
               </p>
             </div>
 
-            <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-2.5 flex flex-col gap-1">
+            <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-2 flex flex-col gap-1">
               <span className="font-bold text-[10px] text-[#166534] uppercase tracking-wider flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#166534]"></span>
                 Actually Means
               </span>
-              <p className="text-[11.5px] text-[#166534] font-medium leading-tight line-clamp-3">
-                {decoded.actualMeaning}
+              <p className="text-[11px] text-[#166534] font-medium leading-tight line-clamp-3">
+                {customDecodedResult?.actualMeaning || decoded.actualMeaning}
               </p>
             </div>
           </div>
 
           <div className="text-[11px] text-[#006c4a] bg-[#DCFCE7]/60 p-2 rounded-lg flex items-center gap-1.5 font-medium">
             <span className="material-symbols-outlined text-[14px]">arrow_circle_right</span>
-            <span className="truncate">{decoded.recommendedAction}</span>
+            <span className="truncate">
+              {customDecodedResult?.recommendedAction || decoded.recommendedAction}
+            </span>
           </div>
         </div>
       </div>

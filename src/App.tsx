@@ -11,7 +11,8 @@ import { ShareModal } from './components/ShareModal';
 import { PDFExportModal } from './components/PDFExportModal';
 import { LegalInfoModal } from './components/LegalInfoModal';
 import { INITIAL_CASES, INITIAL_RULEBOOKS } from './data/mockData';
-import { LegalCase, Rulebook } from './types';
+import { LegalCase, Rulebook, ExtractedFact } from './types';
+import { AIAnalysisResponse } from './services/api';
 
 export default function App() {
   const [currentView, setCurrentView] = useState<'home' | 'workspace' | 'my-filings'>('home');
@@ -38,6 +39,72 @@ export default function App() {
 
   const handleSelectCase = (caseId: string) => {
     setSelectedCaseId(caseId);
+    setCurrentView('workspace');
+  };
+
+  const handleLaunchAICase = (aiData: AIAnalysisResponse, rawText: string) => {
+    const newCaseId = `case-${Date.now()}`;
+    const formattedFacts: ExtractedFact[] = aiData.facts.map((f, idx) => ({
+      id: `fact-${Date.now()}-${idx}`,
+      label: f.label,
+      value: f.value,
+    }));
+
+    const formattedPii = (aiData.piiItems || []).map((p, idx) => ({
+      id: `pii-${Date.now()}-${idx}`,
+      original: p.original,
+      type: p.type,
+      masked: true,
+    }));
+
+    const todayStr = new Intl.DateTimeFormat('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date());
+
+    const newCase: LegalCase = {
+      id: newCaseId,
+      caseNumber: `#CL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      title: aiData.title,
+      category: aiData.category,
+      rulebookId: aiData.rulebookId,
+      status: 'drafting',
+      statusBadge: 'AI Diagnosed',
+      statusType: 'success',
+      deadlineText: `Reply required in ${aiData.daysRemaining} days`,
+      filedDate: todayStr,
+      description: aiData.legalDiagnosis,
+      rawIntakeText: rawText,
+      redactedText: aiData.redactedText,
+      piiItems: formattedPii.length > 0 ? formattedPii : [
+        { id: `pii-${Date.now()}-1`, original: 'Citizen Requester', type: 'Identity', masked: true },
+      ],
+      facts: formattedFacts.length > 0 ? formattedFacts : [
+        { id: `fact-${Date.now()}-1`, label: 'Primary Grievance', value: rawText },
+      ],
+      officer: {
+        name: aiData.officer.name,
+        title: aiData.officer.title,
+        department: aiData.officer.department,
+        avatar: aiData.officer.avatar || 'PO',
+        jurisdiction: aiData.officer.jurisdiction || selectedCity,
+        email: aiData.officer.email,
+      },
+      requestScope: aiData.requestScope,
+      dateRange: aiData.dateRange || 'Past 90 Days',
+      statute: aiData.statute,
+      score: aiData.initialScore || 85,
+      hasHardshipClause: false,
+      autoRedactEnabled: true,
+      autoEscalateEnabled: true,
+      daysRemaining: aiData.daysRemaining || 18,
+      revisionCount: 1,
+      lastEdited: 'Just now',
+    };
+
+    setCases((prev) => [newCase, ...prev]);
+    setSelectedCaseId(newCaseId);
     setCurrentView('workspace');
   };
 
@@ -126,7 +193,9 @@ export default function App() {
         {currentView === 'home' && (
           <RulebookSelector
             rulebooks={rulebooks}
+            selectedCity={selectedCity}
             onSelectRulebook={handleSelectRulebook}
+            onLaunchAICase={handleLaunchAICase}
             onViewAllRulebooks={() => setShowRulebooksModal(true)}
             onAnalyzePrompt={(prompt) => {
               // Can pass to workspace

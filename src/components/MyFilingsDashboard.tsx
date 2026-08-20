@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { LegalCase } from '../types';
+import { TextType } from './animations/TextType';
 
 interface MyFilingsDashboardProps {
   cases: LegalCase[];
@@ -39,8 +40,15 @@ export const MyFilingsDashboard: React.FC<MyFilingsDashboardProps> = ({
           <h1 className="font-headline text-[28px] sm:text-[36px] font-bold text-[#0F172A] tracking-tight">
             My CaseLoop
           </h1>
-          <p className="text-[15px] text-[#64748B] mt-1">
-            Manage your active filings, track deadlines, and review case status.
+          <p className="text-[15px] text-[#64748B] mt-1 min-h-[24px]">
+            <TextType
+              text="Manage your active filings, track deadlines, and review case status."
+              typingSpeed={22}
+              startDelay={200}
+              showCursor={true}
+              cursor="▍"
+              cursorClassName="text-[#006c4a]"
+            />
           </p>
         </div>
 

@@ -1,27 +1,31 @@
 import React, { useState } from 'react';
 import { Rulebook } from '../types';
+import { FoldText } from './animations/FoldText';
+import { RotatingText } from './animations/RotatingText';
+import { TextType } from './animations/TextType';
+import { analyzeIssueApi, AIAnalysisResponse } from '../services/api';
 
 interface RulebookSelectorProps {
   rulebooks: Rulebook[];
+  selectedCity?: string;
   onSelectRulebook: (rulebookId: string, initialPrompt?: string) => void;
+  onLaunchAICase?: (aiData: AIAnalysisResponse, rawText: string) => void;
   onViewAllRulebooks: () => void;
   onAnalyzePrompt: (prompt: string) => void;
 }
 
 export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
   rulebooks,
+  selectedCity = 'Bengaluru',
   onSelectRulebook,
+  onLaunchAICase,
   onViewAllRulebooks,
   onAnalyzePrompt,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
-  const [analysisResult, setAnalysisResult] = useState<{
-    matchedRulebookId: string;
-    matchedTitle: string;
-    extractedFactsSummary: string;
-    confidence: number;
-  } | null>(null);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResponse | null>(null);
 
   const sampleQuickPrompts = [
     'Landlord withholding deposit after I moved out',
@@ -30,40 +34,23 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
     'Delayed public works budget disclosure for local municipal roads',
   ];
 
-  const handleAnalyze = (textToAnalyze?: string) => {
+  const handleAnalyze = async (textToAnalyze?: string) => {
     const text = (textToAnalyze ?? searchQuery).trim();
     if (!text) return;
 
     setAnalyzing(true);
-    setAnalysisResult(null);
+    setAnalysisError(null);
+    setAiAnalysis(null);
 
-    setTimeout(() => {
+    try {
+      const result = await analyzeIssueApi(text, selectedCity);
+      setAiAnalysis(result);
+    } catch (err: any) {
+      console.error('Error analyzing grievance:', err);
+      setAnalysisError(err?.message || 'Failed to reach AI analysis engine.');
+    } finally {
       setAnalyzing(false);
-      const lower = text.toLowerCase();
-      let matchedId = 'rti';
-      let title = 'Right to Information (RTI)';
-
-      if (lower.includes('landlord') || lower.includes('deposit') || lower.includes('rent') || lower.includes('tenant')) {
-        matchedId = 'tenancy';
-        title = 'Tenant Protections (Tenancy Dispute Notice)';
-      } else if (lower.includes('laptop') || lower.includes('retailer') || lower.includes('seller') || lower.includes('defect') || lower.includes('refund') || lower.includes('consumer')) {
-        matchedId = 'consumer';
-        title = 'Consumer Disputes';
-      } else if (lower.includes('pension') || lower.includes('welfare') || lower.includes('ration') || lower.includes('allowance')) {
-        matchedId = 'welfare';
-        title = 'Welfare Schemes Redressal';
-      } else if (lower.includes('salary') || lower.includes('wage') || lower.includes('employer')) {
-        matchedId = 'employment';
-        title = 'Wage Recovery & Labor Rights';
-      }
-
-      setAnalysisResult({
-        matchedRulebookId: matchedId,
-        matchedTitle: title,
-        extractedFactsSummary: `Identified 3 key legal elements, 2 jurisdiction hooks, and auto-redacted 2 potential PII entries.`,
-        confidence: 94,
-      });
-    }, 600);
+    }
   };
 
   return (
@@ -71,15 +58,38 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
       {/* Hero Intake Section */}
       <section className="w-full max-w-3xl flex flex-col items-center text-center gap-6 mb-14 mt-4">
         <h1 className="font-headline text-[38px] sm:text-[48px] font-bold text-[#0F172A] tracking-tight leading-tight">
-          What issue are you facing?
+          <FoldText
+            text="What issue are you facing?"
+            hoverEffect={false}
+            stagger={0.035}
+            duration={0.7}
+            perspective={1000}
+            foldDirection="top"
+          />
         </h1>
-        <p className="text-[17px] sm:text-[18px] text-[#475569] max-w-2xl leading-relaxed">
-          Describe your situation in plain English. We'll guide you to the correct legal framework and help you build your case file securely.
-        </p>
+        <div className="text-[17px] sm:text-[19px] text-[#475569] max-w-2xl leading-relaxed flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+          <span>Instant statutory legal notices for</span>
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-[#F1F5F9] text-[#0F172A] border border-[#CBD5E1] shadow-xs">
+            <RotatingText
+              texts={[
+                'Public Records',
+                'Consumer Refunds',
+                'Tenancy Disputes',
+                'Wage Recovery',
+                'Statutory Appeals',
+              ]}
+              rotationInterval={2600}
+              staggerDuration={0.025}
+              splitBy="characters"
+              elementLevelClassName="text-[#006c4a] font-bold font-headline"
+            />
+          </span>
+        </div>
 
         {/* Search & Intake Bar */}
         <div className="w-full relative group mt-2">
-          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#64748B]">
+          {/* Search icon */}
+          <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#64748B] z-20">
             <span className="material-symbols-outlined text-[22px]">search</span>
           </div>
 
@@ -90,14 +100,38 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAnalyze();
             }}
-            placeholder="e.g., Landlord withholding deposit after I moved out"
-            className="w-full pl-12 pr-28 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[16px] text-[#0F172A] placeholder:text-[#94A3B8] shadow-sm transition-all duration-200"
+            className="w-full pl-12 pr-28 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[16px] text-[#0F172A] shadow-sm transition-all duration-200"
           />
+
+          {/* Animated dynamic TextType placeholder (less visible, changes repeatedly) */}
+          {!searchQuery && (
+            <div className="absolute inset-y-0 left-12 right-32 flex items-center pointer-events-none text-[15px] sm:text-[16px] text-[#64748B]/65 select-none overflow-hidden z-10">
+              <span className="text-[#64748B]/50 mr-1.5 hidden xs:inline flex-shrink-0 font-normal">e.g.,</span>
+              <TextType
+                text={[
+                  'Landlord withholding deposit after I moved out...',
+                  'Request bodycam footage under Sunshine Law...',
+                  'Company delivered broken refrigerator and denied refund...',
+                  'Employer delaying final settlement wages...',
+                  'Police department not releasing traffic accident report...',
+                ]}
+                typingSpeed={70}
+                deletingSpeed={35}
+                pauseDuration={3800}
+                startDelay={300}
+                loop={true}
+                showCursor={true}
+                cursor="|"
+                cursorClassName="text-[#64748B]/60 font-light text-[1.1em]"
+                className="text-[#64748B]/70 font-normal"
+              />
+            </div>
+          )}
 
           <button
             onClick={() => handleAnalyze()}
             disabled={analyzing}
-            className="absolute inset-y-2 right-2 px-6 bg-[#0F172A] hover:bg-[#1E293B] text-white rounded-lg font-medium text-[14px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-75"
+            className="absolute inset-y-2 right-2 px-6 bg-[#0F172A] hover:bg-[#1E293B] text-white rounded-lg font-medium text-[14px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-75 z-20"
           >
             {analyzing ? (
               <>
@@ -127,39 +161,90 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
           ))}
         </div>
 
-        {/* Real-time Analysis Card Result */}
-        {analysisResult && (
-          <div className="w-full text-left bg-[#F0FDF4] border border-[#86EFAC] rounded-xl p-4 sm:p-5 shadow-sm animate-in fade-in slide-in-from-top-3 duration-200">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-lg bg-[#006c4a] text-white flex items-center justify-center flex-shrink-0 mt-0.5">
-                  <span className="material-symbols-outlined text-[22px]">auto_awesome</span>
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-[#166534] bg-[#DCFCE7] px-2 py-0.5 rounded">
-                      Matched Framework • {analysisResult.confidence}% Confidence
-                    </span>
+        {/* Error message */}
+        {analysisError && (
+          <div className="w-full text-left bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-4 text-[#991B1B] text-[14px] flex items-center gap-2">
+            <span className="material-symbols-outlined text-[20px] text-[#DC2626]">error</span>
+            <span>{analysisError}</span>
+          </div>
+        )}
+
+        {/* Real-time AI Analysis Card Result */}
+        {aiAnalysis && (
+          <div className="w-full text-left bg-[#F0FDF4] border border-[#86EFAC] rounded-xl p-5 shadow-sm animate-in fade-in slide-in-from-top-3 duration-200">
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-lg bg-[#006c4a] text-white flex items-center justify-center flex-shrink-0 mt-0.5 shadow-xs">
+                    <span className="material-symbols-outlined text-[22px]">auto_awesome</span>
                   </div>
-                  <h3 className="font-headline font-bold text-[18px] text-[#0F172A] mt-1">
-                    {analysisResult.matchedTitle}
-                  </h3>
-                  <p className="text-[13px] text-[#475569] mt-0.5">
-                    {analysisResult.extractedFactsSummary}
-                  </p>
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-[#166534] bg-[#DCFCE7] px-2 py-0.5 rounded border border-[#BBF7D0]">
+                        AI Matched Framework • {aiAnalysis.category}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#006c4a] bg-white px-2 py-0.5 rounded border border-[#86EFAC]">
+                        {aiAnalysis.statute}
+                      </span>
+                    </div>
+                    <h3 className="font-headline font-bold text-[18px] text-[#0F172A] mt-1">
+                      {aiAnalysis.title}
+                    </h3>
+                  </div>
                 </div>
+
+                <button
+                  onClick={() => {
+                    onAnalyzePrompt(searchQuery);
+                    if (onLaunchAICase) {
+                      onLaunchAICase(aiAnalysis, searchQuery);
+                    } else {
+                      onSelectRulebook(aiAnalysis.rulebookId, searchQuery);
+                    }
+                  }}
+                  className="bg-[#006c4a] hover:bg-[#005137] text-white font-semibold text-[13px] px-5 py-2.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-sm w-full sm:w-auto justify-center hover:scale-[1.01]"
+                >
+                  <span>Launch Workspace with Real AI Case</span>
+                  <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
+                </button>
               </div>
 
-              <button
-                onClick={() => {
-                  onAnalyzePrompt(searchQuery);
-                  onSelectRulebook(analysisResult.matchedRulebookId, searchQuery);
-                }}
-                className="bg-[#006c4a] hover:bg-[#005137] text-white font-semibold text-[13px] px-4 py-2.5 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm w-full sm:w-auto justify-center"
-              >
-                <span>Launch Workspace with Extracted Facts</span>
-                <span className="material-symbols-outlined text-[16px]">arrow_forward</span>
-              </button>
+              {/* Extracted Facts and Routing Previews */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[#BBF7D0]/60 text-[13px]">
+                <div className="bg-white/80 rounded-lg p-3 border border-[#DCFCE7]">
+                  <span className="font-semibold text-[#166534] flex items-center gap-1 mb-1.5 text-[12px] uppercase tracking-wide">
+                    <span className="material-symbols-outlined text-[15px]">fact_check</span>
+                    Extracted Legal Facts ({aiAnalysis.facts.length})
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {aiAnalysis.facts.slice(0, 4).map((f, i) => (
+                      <span key={i} className="inline-flex items-center text-[12px] bg-[#F1F5F9] text-[#334155] px-2 py-0.5 rounded border border-[#E2E8F0]">
+                        <strong className="mr-1 text-[#0F172A] font-medium">{f.label}:</strong> {f.value.length > 28 ? `${f.value.slice(0, 28)}...` : f.value}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="bg-white/80 rounded-lg p-3 border border-[#DCFCE7] flex items-center justify-between">
+                  <div>
+                    <span className="font-semibold text-[#166534] flex items-center gap-1 text-[12px] uppercase tracking-wide">
+                      <span className="material-symbols-outlined text-[15px]">account_circle</span>
+                      Routing Authority
+                    </span>
+                    <p className="font-bold text-[#0F172A] text-[13px] mt-0.5">
+                      {aiAnalysis.officer.name}
+                    </p>
+                    <p className="text-[12px] text-[#64748B]">
+                      {aiAnalysis.officer.title} • {aiAnalysis.officer.department}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <span className="text-[11px] font-bold text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded">
+                      Clock: {aiAnalysis.daysRemaining} Days
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         )}
