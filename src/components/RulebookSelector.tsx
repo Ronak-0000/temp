@@ -1,8 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Rulebook } from '../types';
 import { FoldText } from './animations/FoldText';
 import { RotatingText } from './animations/RotatingText';
-import { TextType } from './animations/TextType';
 import { analyzeIssueApi, AIAnalysisResponse } from '../services/api';
 
 interface RulebookSelectorProps {
@@ -14,6 +13,14 @@ interface RulebookSelectorProps {
   onViewAllRulebooks: () => void;
   onAnalyzePrompt: (prompt: string) => void;
 }
+
+const SAMPLE_SCENARIOS = [
+  'Landlord refusing to refund $2,400 security deposit after move-out without explanation',
+  'Police department withholding certified bodycam footage of incident #4992',
+  'E-commerce company delivered defective laptop and denied warranty refund',
+  'Municipal authority refusing road repair project budget expenditure disclosure',
+  'Former employer delaying final settlement and relieving letter for 45 days',
+];
 
 export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
   rulebooks,
@@ -30,17 +37,23 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
   const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResponse | null>(null);
   const [savedToCloudFeedback, setSavedToCloudFeedback] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
+  const [placeholderIndex, setPlaceholderIndex] = useState(0);
 
-  const sampleQuickPrompts = [
-    'Landlord withholding deposit after I moved out without explanation',
-    'Police refusing to provide certified bodycam footage for incident #4992',
-    'E-commerce company delivered defective laptop and denied warranty refund',
-    'Public Works Department refusing budget expenditure disclosure for local road repair',
-  ];
+  // Rotate placeholder text cleanly without DOM overlap
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setPlaceholderIndex((prev) => (prev + 1) % SAMPLE_SCENARIOS.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleAnalyze = async (textToAnalyze?: string) => {
-    const text = (textToAnalyze ?? searchQuery).trim();
-    if (!text) return;
+    let text = (textToAnalyze ?? searchQuery).trim();
+    if (!text) {
+      // If user clicks analyze on empty query, auto-fill current sample scenario
+      text = SAMPLE_SCENARIOS[placeholderIndex];
+      setSearchQuery(text);
+    }
 
     setAnalyzing(true);
     setAnalysisError(null);
@@ -52,7 +65,7 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
       setAiAnalysis(result);
     } catch (err: any) {
       console.error('Error analyzing grievance:', err);
-      setAnalysisError(err?.message || 'Failed to reach AI analysis engine.');
+      setAnalysisError(err?.message || 'Failed to reach AI analysis engine. Please try again.');
     } finally {
       setAnalyzing(false);
     }
@@ -84,7 +97,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
   const handleSaveToCloud = async () => {
     if (!aiAnalysis || !onSaveAICaseToCloud) return;
     try {
-      await onSaveAICaseToCloud(aiAnalysis, searchQuery);
+      await onSaveAICaseToCloud(aiAnalysis, searchQuery || SAMPLE_SCENARIOS[0]);
       setSavedToCloudFeedback(true);
       setTimeout(() => setSavedToCloudFeedback(false), 3000);
     } catch (err) {
@@ -96,7 +109,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
     <div className="w-full flex-grow flex flex-col items-center max-w-[1280px] mx-auto px-4 sm:px-8 md:px-10 py-6 sm:py-8">
       {/* Hero Intake Section */}
       <section className="w-full max-w-4xl flex flex-col items-center text-center gap-6 mb-12 mt-2">
-        <div className="flex items-center gap-2 px-3 py-1 bg-[#006c4a]/10 border border-[#006c4a]/20 rounded-full text-[#006c4a] text-[12px] font-semibold tracking-wide uppercase">
+        <div className="flex items-center gap-2 px-3.5 py-1 bg-[#006c4a]/10 border border-[#006c4a]/20 rounded-full text-[#006c4a] text-[12px] font-semibold tracking-wide uppercase">
           <span className="material-symbols-outlined text-[15px]">verified</span>
           <span>Statutory Civic Legal Redressal Engine</span>
         </div>
@@ -131,7 +144,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
           </span>
         </div>
 
-        {/* Search & Intake Bar */}
+        {/* Clean, Non-Glitchy Search & Intake Bar */}
         <div className="w-full relative group mt-2">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#64748B] z-20">
             <span className="material-symbols-outlined text-[22px]">search</span>
@@ -144,43 +157,29 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAnalyze();
             }}
-            placeholder="Type or describe your grievance in plain language..."
-            className="w-full pl-12 pr-32 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[15px] sm:text-[16px] text-[#0F172A] shadow-sm transition-all duration-200"
+            placeholder={`e.g. ${SAMPLE_SCENARIOS[placeholderIndex]}`}
+            className="w-full pl-12 pr-36 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[15px] sm:text-[16px] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:text-[14px] shadow-sm transition-all duration-200"
           />
 
-          {!searchQuery && (
-            <div className="absolute inset-y-0 left-12 right-36 hidden sm:flex items-center pointer-events-none text-[15px] text-[#64748B]/60 select-none overflow-hidden z-10">
-              <span className="text-[#64748B]/40 mr-1.5 font-normal">e.g.,</span>
-              <TextType
-                text={[
-                  'Landlord refusing to refund $2,400 security deposit...',
-                  'Police department withholding bodycam footage of incident...',
-                  'E-commerce company denied replacement for damaged goods...',
-                  'Municipal authority not releasing road repair project budget...',
-                  'Former employer delaying final settlement and relieving letter...',
-                ]}
-                typingSpeed={60}
-                deletingSpeed={30}
-                pauseDuration={3500}
-                startDelay={200}
-                loop={true}
-                showCursor={true}
-                cursor="|"
-                cursorClassName="text-[#006c4a] font-bold"
-                className="text-[#64748B]/70"
-              />
-            </div>
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery('')}
+              className="absolute inset-y-0 right-32 sm:right-36 px-2 text-[#94A3B8] hover:text-[#0F172A] flex items-center cursor-pointer z-20"
+              title="Clear text"
+            >
+              <span className="material-symbols-outlined text-[18px]">cancel</span>
+            </button>
           )}
 
           <button
             onClick={() => handleAnalyze()}
             disabled={analyzing}
-            className="absolute inset-y-2 right-2 px-6 bg-[#006c4a] hover:bg-[#005137] text-white rounded-lg font-medium text-[14px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-75 z-20"
+            className="absolute inset-y-2 right-2 px-5 sm:px-6 bg-[#006c4a] hover:bg-[#005137] text-white rounded-lg font-semibold text-[14px] transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-sm disabled:opacity-75 z-20"
           >
             {analyzing ? (
               <>
                 <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
-                <span>Diagnosing...</span>
+                <span className="hidden sm:inline">Diagnosing...</span>
               </>
             ) : (
               <>
@@ -194,7 +193,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
         {/* Quick Suggestion Chips */}
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[12px] text-[#64748B]">
           <span className="font-semibold text-[#475569]">Quick Scenarios:</span>
-          {sampleQuickPrompts.map((prompt, idx) => (
+          {SAMPLE_SCENARIOS.map((prompt, idx) => (
             <button
               key={idx}
               onClick={() => {
@@ -203,16 +202,25 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
               }}
               className="bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] hover:border-[#CBD5E1] text-[#475569] px-3 py-1 rounded-full text-left transition-colors cursor-pointer shadow-2xs"
             >
-              {prompt.length > 42 ? `${prompt.slice(0, 42)}...` : prompt}
+              {prompt.length > 38 ? `${prompt.slice(0, 38)}...` : prompt}
             </button>
           ))}
         </div>
 
         {/* Error message */}
         {analysisError && (
-          <div className="w-full text-left bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-4 text-[#991B1B] text-[14px] flex items-center gap-2 shadow-xs">
-            <span className="material-symbols-outlined text-[20px] text-[#DC2626]">error</span>
-            <span>{analysisError}</span>
+          <div className="w-full text-left bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-4 text-[#991B1B] text-[14px] flex items-start gap-3 shadow-xs">
+            <span className="material-symbols-outlined text-[20px] text-[#DC2626] shrink-0 mt-0.5">error</span>
+            <div className="flex-grow">
+              <p className="font-semibold">Analysis Notice</p>
+              <p className="text-[13px] mt-0.5">{analysisError}</p>
+              <button
+                onClick={() => handleAnalyze(SAMPLE_SCENARIOS[0])}
+                className="mt-2 bg-[#DC2626] text-white text-[12px] font-semibold px-3 py-1 rounded-md cursor-pointer hover:bg-[#B91C1C] transition-colors inline-flex items-center gap-1"
+              >
+                <span>Retry with Standard Scenario</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -398,11 +406,11 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
 
                 <button
                   onClick={() => {
-                    onAnalyzePrompt(searchQuery);
+                    onAnalyzePrompt(searchQuery || SAMPLE_SCENARIOS[0]);
                     if (onLaunchAICase) {
-                      onLaunchAICase(aiAnalysis, searchQuery);
+                      onLaunchAICase(aiAnalysis, searchQuery || SAMPLE_SCENARIOS[0]);
                     } else {
-                      onSelectRulebook(aiAnalysis.rulebookId, searchQuery);
+                      onSelectRulebook(aiAnalysis.rulebookId, searchQuery || SAMPLE_SCENARIOS[0]);
                     }
                   }}
                   className="bg-[#006c4a] hover:bg-[#005137] text-white font-bold text-[14px] px-6 py-3 rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.01] w-full sm:w-auto"
