@@ -191,15 +191,36 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
   return (
     <div className="w-full flex-grow max-w-[1280px] mx-auto px-4 sm:px-8 md:px-10 py-6 flex flex-col gap-6">
       {/* Header & Case ID Context */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#E2E8F0]">
         <div>
-          <h1 className="font-headline text-[26px] sm:text-[30px] font-bold text-[#0F172A] tracking-tight">
+          <div className="flex items-center gap-2 text-[12px] text-[#64748B] mb-1">
+            <button
+              onClick={() => onNavigate('home')}
+              className="hover:text-[#006c4a] flex items-center gap-1 cursor-pointer font-medium"
+            >
+              <span className="material-symbols-outlined text-[14px]">arrow_back</span>
+              <span>Intake & Rulebooks</span>
+            </button>
+            <span>/</span>
+            <button
+              onClick={() => onNavigate('my-filings')}
+              className="hover:text-[#006c4a] cursor-pointer font-medium"
+            >
+              My Filings
+            </button>
+            <span>/</span>
+            <span className="text-[#0F172A] font-semibold">{currentCase.caseNumber}</span>
+          </div>
+
+          <h1 className="font-headline text-[24px] sm:text-[28px] font-bold text-[#0F172A] tracking-tight">
             Universal Filing Workspace
           </h1>
-          <div className="flex items-center gap-2 text-[14px] text-[#64748B] mt-0.5">
-            <span className="font-medium text-[#0F172A]">Case ID: {currentCase.caseNumber}</span>
+          <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#64748B] mt-0.5">
+            <span className="font-semibold text-[#0F172A]">{currentCase.title}</span>
             <span>•</span>
-            <span>{currentCase.category}</span>
+            <span className="text-[12px] bg-[#F1F5F9] text-[#334155] px-2 py-0.5 rounded font-medium border border-[#E2E8F0]">
+              {currentCase.category}
+            </span>
             <span>•</span>
             <span className="text-[12px] bg-[#E2E8F0] text-[#334155] px-2 py-0.5 rounded font-medium">
               Jurisdiction: {currentCase.officer.jurisdiction}
@@ -208,12 +229,17 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-[#DCFCE7] text-[#166534] border border-[#BBF7D0] rounded-lg text-[11.5px] font-semibold">
+            <span className="w-2 h-2 rounded-full bg-[#166534] animate-pulse"></span>
+            <span>Cloud Live Sync</span>
+          </div>
+
           <button
             onClick={() => onNavigate('my-filings')}
-            className="text-[13px] font-medium text-[#475569] hover:text-[#0F172A] bg-white border border-[#CBD5E1] hover:bg-[#F1F5F9] px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+            className="text-[13px] font-medium text-[#475569] hover:text-[#0F172A] bg-white border border-[#CBD5E1] hover:bg-[#F1F5F9] px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
           >
             <span className="material-symbols-outlined text-[16px]">folder_open</span>
-            <span>Switch Case</span>
+            <span>All Filings</span>
           </button>
         </div>
       </div>

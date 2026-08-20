@@ -1,0 +1,66 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile information",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 128 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "lastLoginAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["userId", "email", "createdAt"]
+    },
+    "UserCase": {
+      "title": "UserCase",
+      "description": "User legal case filing record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "caseNumber": { "type": "string", "maxLength": 64 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 256 },
+        "category": { "type": "string", "maxLength": 128 },
+        "rulebookId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 64 },
+        "statusBadge": { "type": "string", "maxLength": 64 },
+        "statusType": { "type": "string", "maxLength": 32 },
+        "deadlineText": { "type": "string", "maxLength": 128 },
+        "filedDate": { "type": "string", "maxLength": 64 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "rawIntakeText": { "type": "string", "maxLength": 4000 },
+        "redactedText": { "type": "string", "maxLength": 4000 },
+        "requestScope": { "type": "string", "maxLength": 4000 },
+        "dateRange": { "type": "string", "maxLength": 128 },
+        "statute": { "type": "string", "maxLength": 256 },
+        "score": { "type": "number" },
+        "hasHardshipClause": { "type": "boolean" },
+        "autoRedactEnabled": { "type": "boolean" },
+        "autoEscalateEnabled": { "type": "boolean" },
+        "daysRemaining": { "type": "number" },
+        "revisionCount": { "type": "number" },
+        "lastEdited": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "facts": { "type": "string", "maxLength": 10000 },
+        "piiItems": { "type": "string", "maxLength": 10000 },
+        "officer": { "type": "string", "maxLength": 4000 },
+        "formalLetter": { "type": "string", "maxLength": 20000 }
+      },
+      "required": ["id", "userId", "title", "category", "rulebookId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile document storing basic account identity"
+    },
+    "/users/{userId}/cases/{caseId}": {
+      "schema": "UserCase",
+      "description": "Subcollection storing real-time user legal filings and case drafts"
+    }
+  }
+}

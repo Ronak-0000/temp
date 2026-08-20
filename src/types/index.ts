@@ -10,7 +10,7 @@ export interface OfficerRoute {
   department: string;
   avatar: string;
   jurisdiction: string;
-  email: string;
+  email?: string;
 }
 
 export interface LegalCase {
