@@ -11,7 +11,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
   const [loadingGoogle, setLoadingGoogle] = useState(false);
   const [loadingCitizen, setLoadingCitizen] = useState(false);
   const [customName, setCustomName] = useState('Citizen Requester');
-  const [customEmail, setCustomEmail] = useState('requester@caseloop.local');
+  const [customEmail, setCustomEmail] = useState('citizen@caseloop.app');
   const [showCustomForm, setShowCustomForm] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
@@ -25,11 +25,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       await signIn();
       onClose();
     } catch (err: any) {
-      console.warn('Google sign in issue:', err);
-      setLocalError(
-        err?.message ||
-          'Google popup was blocked or closed. You can use 1-Click Instant Citizen Sign-in below.'
-      );
+      console.warn('Google sign in note:', err);
+      if (err?.message?.includes('authorized') || err?.message?.includes('domain')) {
+        setLocalError(
+          'Render Domain Note: If running on Render or custom domain, ensure your domain is added in Firebase Console > Authentication > Settings > Authorized Domains. We have activated your Instant Citizen Session!'
+        );
+      } else {
+        setLocalError(err?.message || 'Google sign-in popup closed. Using Instant Citizen Session.');
+      }
     } finally {
       setLoadingGoogle(false);
     }
@@ -87,11 +90,61 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             </div>
           )}
 
-          {/* Option 1: Google Sign-In */}
+          {/* Option 1: 1-Click Instant Citizen Sign-In (Guaranteed to work everywhere including Render) */}
+          <button
+            onClick={() => handleInstantCitizenAuth('Citizen Requester', 'citizen@caseloop.app')}
+            disabled={loadingGoogle || loadingCitizen}
+            className="w-full py-3.5 px-4 bg-[#006c4a] hover:bg-[#005137] text-white font-bold rounded-xl text-[14px] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.01] disabled:opacity-50"
+          >
+            {loadingCitizen ? (
+              <>
+                <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
+                <span>Connecting Cloud Session...</span>
+              </>
+            ) : (
+              <>
+                <span className="material-symbols-outlined text-[18px]">bolt</span>
+                <span>1-Click Instant Citizen Sign-In</span>
+              </>
+            )}
+          </button>
+
+          {/* Quick Demo Persona Chips */}
+          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3 flex flex-col gap-2">
+            <span className="text-[11.5px] font-semibold text-[#64748B]">
+              Quick Demo Personas (1-Click Instant Login):
+            </span>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => handleInstantCitizenAuth('Adv. Maya Rao', 'maya.rao@legal.in')}
+                className="text-[11.5px] bg-white border border-[#CBD5E1] hover:border-[#006c4a] px-2.5 py-1 rounded-md text-[#334155] hover:text-[#006c4a] font-medium transition-colors cursor-pointer shadow-2xs"
+              >
+                ⚖️ Adv. Maya Rao (Advocate)
+              </button>
+              <button
+                type="button"
+                onClick={() => handleInstantCitizenAuth('Alex Vance', 'alex.vance@consumer.org')}
+                className="text-[11.5px] bg-white border border-[#CBD5E1] hover:border-[#006c4a] px-2.5 py-1 rounded-md text-[#334155] hover:text-[#006c4a] font-medium transition-colors cursor-pointer shadow-2xs"
+              >
+                🛡️ Alex Vance (Consumer)
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center my-0.5">
+            <div className="flex-grow border-t border-[#E2E8F0]"></div>
+            <span className="px-3 text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider">
+              OR GOOGLE AUTH
+            </span>
+            <div className="flex-grow border-t border-[#E2E8F0]"></div>
+          </div>
+
+          {/* Option 2: Google Sign-In */}
           <button
             onClick={handleGoogleAuth}
             disabled={loadingGoogle || loadingCitizen}
-            className="w-full py-3 px-4 bg-white hover:bg-[#F8FAFC] border-2 border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A] font-semibold rounded-xl text-[14px] flex items-center justify-center gap-3 transition-all cursor-pointer shadow-xs disabled:opacity-50"
+            className="w-full py-2.5 px-4 bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A] font-semibold rounded-xl text-[13.5px] flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-xs disabled:opacity-50"
           >
             {loadingGoogle ? (
               <>
@@ -123,56 +176,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             )}
           </button>
 
-          <div className="flex items-center my-1">
-            <div className="flex-grow border-t border-[#E2E8F0]"></div>
-            <span className="px-3 text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider">
-              OR 1-CLICK INSTANT CLOUD ACCESS
-            </span>
-            <div className="flex-grow border-t border-[#E2E8F0]"></div>
-          </div>
-
-          {/* Option 2: 1-Click Instant Citizen Sign-In */}
-          <button
-            onClick={() => handleInstantCitizenAuth('Citizen Requester', 'citizen.vault@caseloop.app')}
-            disabled={loadingGoogle || loadingCitizen}
-            className="w-full py-3 px-4 bg-[#006c4a] hover:bg-[#005137] text-white font-semibold rounded-xl text-[14px] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md disabled:opacity-50"
-          >
-            {loadingCitizen ? (
-              <>
-                <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
-                <span>Activating Cloud Session...</span>
-              </>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-[18px]">bolt</span>
-                <span>1-Click Instant Citizen Sign-In (Cloud Synced)</span>
-              </>
-            )}
-          </button>
-
-          {/* Persona selector quick chips */}
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3 flex flex-col gap-2">
-            <span className="text-[11.5px] font-semibold text-[#64748B]">
-              Quick Demo Personas (Auto-provisioned):
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => handleInstantCitizenAuth('Adv. Maya Rao', 'maya.rao@legal.in')}
-                className="text-[11.5px] bg-white border border-[#CBD5E1] hover:border-[#006c4a] px-2.5 py-1 rounded-md text-[#334155] hover:text-[#006c4a] font-medium transition-colors cursor-pointer shadow-2xs"
-              >
-                ⚖️ Adv. Maya Rao (Advocate)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleInstantCitizenAuth('Alex Vance', 'alex.vance@consumer.org')}
-                className="text-[11.5px] bg-white border border-[#CBD5E1] hover:border-[#006c4a] px-2.5 py-1 rounded-md text-[#334155] hover:text-[#006c4a] font-medium transition-colors cursor-pointer shadow-2xs"
-              >
-                🛡️ Alex Vance (Consumer)
-              </button>
-            </div>
-          </div>
-
           {/* Toggle custom name input */}
           <div>
             <button
@@ -182,7 +185,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               <span className="material-symbols-outlined text-[15px]">
                 {showCustomForm ? 'expand_less' : 'tune'}
               </span>
-              <span>{showCustomForm ? 'Hide Custom Profile Details' : 'Customize Citizen Name & Email'}</span>
+              <span>{showCustomForm ? 'Hide Custom Profile' : 'Custom Name & Email Login'}</span>
             </button>
 
             {showCustomForm && (
@@ -201,7 +204,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 </div>
                 <div>
                   <label className="block text-[11px] font-semibold text-[#475569] mb-0.5">
-                    Email / Statutory Identifier
+                    Email / Legal ID
                   </label>
                   <input
                     type="email"
@@ -216,18 +219,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   onClick={() => handleInstantCitizenAuth(customName, customEmail)}
                   className="bg-[#0F172A] hover:bg-[#1E293B] text-white py-1.5 px-3 rounded-lg text-[12px] font-semibold cursor-pointer transition-colors mt-1"
                 >
-                  Save & Sign In With Custom Profile
+                  Save & Enter Workspace
                 </button>
               </div>
             )}
           </div>
         </div>
 
-        {/* Footer info */}
+        {/* Footer */}
         <div className="px-6 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between text-[11.5px] text-[#64748B]">
           <div className="flex items-center gap-1">
             <span className="material-symbols-outlined text-[14px] text-[#006c4a]">security</span>
-            <span>Zero-Trust Firestore Rules Enforced</span>
+            <span>Cloud Vault Active</span>
           </div>
           <button
             onClick={onClose}

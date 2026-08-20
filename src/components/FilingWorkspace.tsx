@@ -22,32 +22,63 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
   onNavigate,
   onDownloadPDF,
 }) => {
+  // Step Tabs: 1 to 6
   const [activeStep, setActiveStep] = useState<number>(4);
-  const [selectedInterpreterSample, setSelectedInterpreterSample] = useState<string>(
-    'exemption_pending_investigation'
-  );
-  const [customAgencyText, setCustomAgencyText] = useState('');
-  const [customDecodedResult, setCustomDecodedResult] = useState<AIDecodedResponse | null>(null);
-  const [decodingCustom, setDecodingCustom] = useState(false);
+  const [copiedDraft, setCopiedDraft] = useState(false);
 
+  // AI draft state
   const [generatingDraft, setGeneratingDraft] = useState(false);
-  const [generatedDraftText, setGeneratedDraftText] = useState<string | null>(null);
+  const [draftNoticeText, setDraftNoticeText] = useState<string>(
+    `To:
+${currentCase.officer.name}, ${currentCase.officer.title}
+${currentCase.officer.department}
+Jurisdiction: ${currentCase.officer.jurisdiction}
+Email: ${currentCase.officer.email || 'records.intake@civic-gateway.gov'}
 
+Date: ${currentCase.filedDate || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+Case Reference: ${currentCase.caseNumber}
+
+SUBJECT: FORMAL STATUTORY NOTICE UNDER ${currentCase.statute.toUpperCase()}
+
+Sir / Madam,
+
+I am formally submitting this statutory demand regarding: ${currentCase.title}.
+
+1. FACTUAL MATRIX & GROUNDS:
+${currentCase.facts.map((f, i) => `  (${String.fromCharCode(97 + i)}) ${f.label}: ${f.value}`).join('\n')}
+
+2. PRECISE SCOPE OF DEMAND:
+${currentCase.requestScope || 'Complete certified records, written logs, and statutory redressal.'}
+
+3. STATUTORY TIMELINE:
+Pursuant to statutory mandates, you are requested to furnish compliance or formal response within ${currentCase.daysRemaining} calendar days from receipt of this notice.
+
+Respectfully submitted,
+[Citizen Requester / Aggrieved Party]`
+  );
+
+  // Stress test state
   const [stressTesting, setStressTesting] = useState(false);
-  const [liveStressResult, setLiveStressResult] = useState<AIStressTestResponse | null>(null);
+  const [stressResult, setStressResult] = useState<AIStressTestResponse | null>(null);
 
-  const [showAddFactModal, setShowAddFactModal] = useState(false);
+  // Agency Response Decoder state
+  const [customAgencyText, setCustomAgencyText] = useState('');
+  const [decodingResponse, setDecodingResponse] = useState(false);
+  const [decodedResult, setDecodedResult] = useState<AIDecodedResponse | null>(null);
+  const [selectedPresetIndex, setSelectedPresetIndex] = useState<number>(0);
+
+  // Facts state
+  const [showAddFact, setShowAddFact] = useState(false);
   const [newFactLabel, setNewFactLabel] = useState('');
   const [newFactValue, setNewFactValue] = useState('');
-  const [copiedNotification, setCopiedNotification] = useState(false);
 
-  // Trigger real AI legal draft generation
+  // Generate AI Draft
   const handleGenerateAIDraft = async () => {
     setGeneratingDraft(true);
     try {
       const res = await generateFilingDraftApi(currentCase);
       if (res.formalLetter) {
-        setGeneratedDraftText(res.formalLetter);
+        setDraftNoticeText(res.formalLetter);
       }
     } catch (err) {
       console.error('Failed to generate AI draft:', err);
@@ -56,12 +87,12 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
     }
   };
 
-  // Trigger real AI adversarial stress-testing
+  // Run AI Stress Test
   const handleRunStressTest = async () => {
     setStressTesting(true);
     try {
       const res = await stressTestApi(currentCase);
-      setLiveStressResult(res);
+      setStressResult(res);
       if (res.score) {
         onUpdateCase({
           ...currentCase,
@@ -75,130 +106,97 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
     }
   };
 
-  // Trigger custom response interpretation
-  const handleDecodeAgencyStatement = async () => {
-    if (!customAgencyText.trim()) return;
-    setDecodingCustom(true);
+  // Decode Agency Response
+  const handleDecodeResponse = async () => {
+    const textToDecode = customAgencyText.trim() || DECODED_RESPONSES[selectedPresetIndex]?.departmentStatement || '';
+    if (!textToDecode) return;
+
+    setDecodingResponse(true);
     try {
-      const res = await interpretResponseApi(customAgencyText, currentCase.category);
-      setCustomDecodedResult(res);
+      const res = await interpretResponseApi(textToDecode, currentCase.category);
+      setDecodedResult(res);
     } catch (err) {
-      console.error('Failed to decode statement:', err);
+      console.error('Failed to decode response:', err);
     } finally {
-      setDecodingCustom(false);
+      setDecodingResponse(false);
     }
   };
 
-  // Toggle PII mask/unmask
+  // Copy Draft Notice
+  const handleCopyDraft = () => {
+    navigator.clipboard.writeText(draftNoticeText);
+    setCopiedDraft(true);
+    setTimeout(() => setCopiedDraft(false), 2500);
+  };
+
+  // Toggle PII mask
   const togglePiiMask = (id: string) => {
-    const updatedPii = currentCase.piiItems.map((item) =>
+    const updated = currentCase.piiItems.map((item) =>
       item.id === id ? { ...item, masked: !item.masked } : item
     );
-    onUpdateCase({
-      ...currentCase,
-      piiItems: updatedPii,
-    });
+    onUpdateCase({ ...currentCase, piiItems: updated });
   };
 
-  // Toggle Auto-Redact
-  const toggleAutoRedact = () => {
-    const nextState = !currentCase.autoRedactEnabled;
-    const updatedPii = currentCase.piiItems.map((item) => ({
-      ...item,
-      masked: nextState,
-    }));
+  // Toggle Hardship clause
+  const toggleHardshipClause = () => {
+    const nextVal = !currentCase.hasHardshipClause;
+    const newScore = nextVal ? Math.min(98, (currentCase.score || 84) + 12) : Math.max(70, (currentCase.score || 84) - 12);
     onUpdateCase({
       ...currentCase,
-      autoRedactEnabled: nextState,
-      piiItems: updatedPii,
-    });
-  };
-
-  // Toggle Auto-Escalate
-  const toggleAutoEscalate = () => {
-    onUpdateCase({
-      ...currentCase,
-      autoEscalateEnabled: !currentCase.autoEscalateEnabled,
-    });
-  };
-
-  // Apply Quick Fix: Hardship Clause
-  const handleQuickFixHardship = () => {
-    const nextState = !currentCase.hasHardshipClause;
-    const newScore = nextState ? 96 : 84;
-    onUpdateCase({
-      ...currentCase,
-      hasHardshipClause: nextState,
+      hasHardshipClause: nextVal,
       score: newScore,
     });
   };
 
-  // Update Scope Text
-  const handleScopeChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    onUpdateCase({
-      ...currentCase,
-      requestScope: e.target.value,
-      lastEdited: 'Just now',
-    });
-  };
-
-  // Update Date
-  const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    onUpdateCase({
-      ...currentCase,
-      dateRange: e.target.value,
-      lastEdited: 'Just now',
-    });
-  };
-
-  // Add a new Extracted Fact
-  const handleAddFact = () => {
+  // Add Fact
+  const handleAddFact = (e: React.FormEvent) => {
+    e.preventDefault();
     if (!newFactLabel.trim() || !newFactValue.trim()) return;
+
     const newFact: ExtractedFact = {
       id: `fact-${Date.now()}`,
       label: newFactLabel.trim(),
       value: newFactValue.trim(),
     };
+
     onUpdateCase({
       ...currentCase,
       facts: [...currentCase.facts, newFact],
     });
+
     setNewFactLabel('');
     setNewFactValue('');
-    setShowAddFactModal(false);
+    setShowAddFact(false);
   };
 
-  // Delete Fact
-  const handleDeleteFact = (id: string) => {
+  // Remove Fact
+  const handleRemoveFact = (id: string) => {
     onUpdateCase({
       ...currentCase,
       facts: currentCase.facts.filter((f) => f.id !== id),
     });
   };
 
-  const steps = [
-    { num: 1, label: 'Privacy Redaction', done: true },
-    { num: 2, label: 'Diagnosis', done: true },
-    { num: 3, label: 'Routing', done: true },
-    { num: 4, label: 'Drafting', active: true },
-    { num: 5, label: 'Stress-Test', done: false },
-    { num: 6, label: 'Lifecycle', done: false },
-    { num: 7, label: 'Interpreter', done: false },
+  const STEPS = [
+    { num: 1, label: 'Privacy Shield', icon: 'shield' },
+    { num: 2, label: 'Routing Authority', icon: 'account_box' },
+    { num: 3, label: 'Scope & Facts', icon: 'fact_check' },
+    { num: 4, label: 'Live Draft Editor', icon: 'edit_document' },
+    { num: 5, label: 'Stress Testing', icon: 'health_and_safety' },
+    { num: 6, label: 'Agency Response Decoder', icon: 'translate' },
   ];
-
-  const decoded = DECODED_RESPONSES[selectedInterpreterSample] || DECODED_RESPONSES.exemption_pending_investigation;
 
   return (
     <div className="w-full flex-grow max-w-[1280px] mx-auto px-4 sm:px-8 md:px-10 py-6 flex flex-col gap-6">
-      {/* Header & Case ID Context */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-[#E2E8F0]">
-        <div>
-          <div className="flex items-center gap-2 text-[12px] text-[#64748B] mb-1">
+      {/* Top Breadcrumb & Case Status Header */}
+      <div className="bg-white border border-[#CBD5E1] rounded-2xl p-5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-2 text-[12.5px] text-[#64748B]">
             <button
               onClick={() => onNavigate('home')}
               className="hover:text-[#006c4a] flex items-center gap-1 cursor-pointer font-medium"
             >
-              <span className="material-symbols-outlined text-[14px]">arrow_back</span>
+              <span className="material-symbols-outlined text-[15px]">arrow_back</span>
               <span>Intake & Rulebooks</span>
             </button>
             <span>/</span>
@@ -209,717 +207,509 @@ export const FilingWorkspace: React.FC<FilingWorkspaceProps> = ({
               My Filings
             </button>
             <span>/</span>
-            <span className="text-[#0F172A] font-semibold">{currentCase.caseNumber}</span>
+            <span className="text-[#0F172A] font-bold font-mono">{currentCase.caseNumber}</span>
           </div>
 
-          <h1 className="font-headline text-[24px] sm:text-[28px] font-bold text-[#0F172A] tracking-tight">
-            Universal Filing Workspace
-          </h1>
-          <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#64748B] mt-0.5">
-            <span className="font-semibold text-[#0F172A]">{currentCase.title}</span>
-            <span>•</span>
-            <span className="text-[12px] bg-[#F1F5F9] text-[#334155] px-2 py-0.5 rounded font-medium border border-[#E2E8F0]">
+          <div className="flex flex-wrap items-center gap-2.5 mt-0.5">
+            <h1 className="font-headline text-[22px] sm:text-[24px] font-bold text-[#0F172A]">
+              {currentCase.title}
+            </h1>
+            <span className="bg-[#DCFCE7] text-[#166534] border border-[#BBF7D0] text-[11.5px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
               {currentCase.category}
             </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3 text-[13px] text-[#475569]">
+            <span className="flex items-center gap-1">
+              <span className="material-symbols-outlined text-[16px] text-[#006c4a]">account_balance</span>
+              <span>Statute: {currentCase.statute}</span>
+            </span>
             <span>•</span>
-            <span className="text-[12px] bg-[#E2E8F0] text-[#334155] px-2 py-0.5 rounded font-medium">
-              Jurisdiction: {currentCase.officer.jurisdiction}
+            <span className="flex items-center gap-1">
+              <span className="material-symbols-outlined text-[16px] text-[#006c4a]">location_on</span>
+              <span>{currentCase.officer.jurisdiction}</span>
+            </span>
+            <span>•</span>
+            <span className="flex items-center gap-1 text-[#92400E] font-medium bg-[#FEF3C7] px-2 py-0.5 rounded">
+              <span className="material-symbols-outlined text-[14px]">timer</span>
+              <span>{currentCase.daysRemaining} Days Remaining</span>
             </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 bg-[#DCFCE7] text-[#166534] border border-[#BBF7D0] rounded-lg text-[11.5px] font-semibold">
-            <span className="w-2 h-2 rounded-full bg-[#166534] animate-pulse"></span>
-            <span>Cloud Live Sync</span>
+        {/* Action Controls */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F0FDF4] border border-[#86EFAC] rounded-xl text-[12.5px] font-bold text-[#166534]">
+            <span className="material-symbols-outlined text-[16px]">health_and_safety</span>
+            <span>Score: {currentCase.score || 84}%</span>
           </div>
 
           <button
-            onClick={() => onNavigate('my-filings')}
-            className="text-[13px] font-medium text-[#475569] hover:text-[#0F172A] bg-white border border-[#CBD5E1] hover:bg-[#F1F5F9] px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer shadow-xs"
+            onClick={() => onDownloadPDF(currentCase)}
+            className="bg-[#0F172A] hover:bg-[#1E293B] text-white px-4 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
           >
-            <span className="material-symbols-outlined text-[16px]">folder_open</span>
-            <span>All Filings</span>
+            <span className="material-symbols-outlined text-[16px]">picture_as_pdf</span>
+            <span>Export PDF</span>
           </button>
         </div>
       </div>
 
-      {/* 7-Step Horizontal Stepper matching Screenshot 2 */}
-      <div className="w-full bg-white border border-[#CBD5E1] rounded-xl p-4 flex overflow-x-auto no-scrollbar snap-x relative items-center justify-between shadow-sm">
-        {/* Connecting line */}
-        <div className="absolute top-1/2 left-8 right-8 h-[2px] bg-[#E2E8F0] -z-0 -translate-y-1/2"></div>
-
-        {steps.map((step) => {
-          const isDone = step.num < activeStep;
-          const isActive = step.num === activeStep;
-
+      {/* Step Tabs Navigation Bar */}
+      <div className="bg-white border border-[#CBD5E1] rounded-2xl p-2 shadow-sm flex overflow-x-auto no-scrollbar gap-1.5">
+        {STEPS.map((step) => {
+          const isActive = activeStep === step.num;
           return (
-            <div
+            <button
               key={step.num}
               onClick={() => setActiveStep(step.num)}
-              className="flex flex-col items-center gap-1.5 min-w-[110px] sm:min-w-[130px] snap-center bg-white px-2 z-10 cursor-pointer group"
+              className={`flex-1 min-w-[140px] py-3 px-3 rounded-xl flex items-center justify-center gap-2 text-[13px] font-semibold transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-[#006c4a] text-white shadow-sm'
+                  : 'bg-transparent text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+              }`}
             >
-              {isDone ? (
-                <div className="w-8 h-8 rounded-full bg-[#006c4a] text-white flex items-center justify-center font-bold text-[13px] shadow-sm group-hover:scale-105 transition-transform">
-                  <span className="material-symbols-outlined text-[16px]">check</span>
-                </div>
-              ) : isActive ? (
-                <div className="w-8 h-8 rounded-full bg-[#131b2e] border-2 border-[#131b2e] flex items-center justify-center font-bold relative shadow-sm group-hover:scale-105 transition-transform">
-                  <div className="w-3 h-3 bg-white rounded-full"></div>
-                </div>
-              ) : (
-                <div className="w-8 h-8 rounded-full bg-[#F8FAFC] border-2 border-[#CBD5E1] text-[#64748B] flex items-center justify-center font-bold text-[13px] group-hover:border-[#0F172A] transition-colors">
-                  {step.num}
-                </div>
-              )}
-
-              <span
-                className={`text-[12px] text-center font-medium transition-colors ${
-                  isDone
-                    ? 'text-[#006c4a]'
-                    : isActive
-                    ? 'text-[#0F172A] font-bold'
-                    : 'text-[#64748B]'
-                }`}
-              >
-                {step.label}
-              </span>
-            </div>
+              <span className="material-symbols-outlined text-[18px]">{step.icon}</span>
+              <span className="whitespace-nowrap">{step.label}</span>
+            </button>
           );
         })}
       </div>
 
-      {/* Bento Grid Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Step 1 & 2 Left Column (4 cols) */}
-        <div className="lg:col-span-4 flex flex-col gap-6">
-          {/* Step 1: Privacy Redaction Shield */}
-          <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-4 shadow-sm relative">
-            <div className="flex justify-between items-center border-b border-[#E2E8F0] pb-3">
-              <div className="flex items-center gap-2 text-[#0F172A]">
-                <span className="material-symbols-outlined text-[#006c4a] text-[20px]">shield</span>
-                <h2 className="font-headline font-bold text-[16px]">Privacy Shield</h2>
-              </div>
-              <span className="bg-[#059669]/10 text-[#059669] font-bold text-[11px] px-2.5 py-1 rounded-full border border-[#059669]/20 flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#059669]"></span>
-                Secured
+      {/* STEP CONTENT PANELS */}
+
+      {/* STEP 1: PRIVACY SHIELD & REDACTION */}
+      {activeStep === 1 && (
+        <div className="bg-white border border-[#CBD5E1] rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col gap-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-headline text-[20px] font-bold text-[#0F172A] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006c4a]">shield</span>
+                <span>Privacy Redaction & PII Shield</span>
+              </h2>
+              <p className="text-[14px] text-[#64748B] mt-0.5">
+                Automatically masks personal identity, bank details, and sensitive records before statutory filing.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="bg-[#DCFCE7] text-[#166534] text-[12px] font-bold px-3 py-1 rounded-full border border-[#BBF7D0]">
+                {currentCase.piiItems.filter((p) => p.masked).length} / {currentCase.piiItems.length} Masked
               </span>
             </div>
+          </div>
 
-            {/* Interactive Redacted Text Area */}
-            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3.5 text-[13.5px] leading-relaxed text-[#334155]">
-              <p>
-                I am requesting records pertaining to incident #4992 located at{' '}
-                {currentCase.piiItems[0]?.masked ? (
-                  <span
-                    onClick={() => togglePiiMask(currentCase.piiItems[0]?.id)}
-                    className="bg-[#FED7AA] text-[#9A3412] px-1.5 py-0.5 rounded font-mono text-[12px] line-through decoration-2 decoration-[#9A3412] cursor-pointer hover:bg-[#FDBA74] transition-colors"
-                    title="Click to unmask this address"
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="flex flex-col gap-3">
+              <span className="text-[13px] font-bold text-[#0F172A] uppercase tracking-wider">
+                Detected Sensitive Entities:
+              </span>
+              <div className="flex flex-col gap-2.5">
+                {currentCase.piiItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-3 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl flex items-center justify-between"
                   >
-                    124 Main St, Springfield
+                    <div>
+                      <span className="text-[11px] font-bold uppercase text-[#64748B] bg-white px-2 py-0.5 rounded border border-[#CBD5E1]">
+                        {item.type}
+                      </span>
+                      <p className="text-[14px] font-medium text-[#0F172A] mt-1">{item.original}</p>
+                    </div>
+                    <button
+                      onClick={() => togglePiiMask(item.id)}
+                      className={`text-[12px] font-semibold px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                        item.masked
+                          ? 'bg-[#DCFCE7] text-[#166534] border border-[#BBF7D0]'
+                          : 'bg-[#FEE2E2] text-[#991B1B] border border-[#FECACA]'
+                      }`}
+                    >
+                      {item.masked ? '🔒 Masked' : '👁️ Exposed'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 flex flex-col gap-3">
+              <span className="text-[13px] font-bold text-[#0F172A] uppercase tracking-wider">
+                Protected Preview:
+              </span>
+              <p className="text-[14px] text-[#334155] leading-relaxed bg-white p-4 rounded-lg border border-[#E2E8F0]">
+                {currentCase.rawIntakeText || currentCase.description}
+              </p>
+              <div className="p-3 bg-[#EFF6FF] border border-[#BFDBFE] rounded-lg text-[12.5px] text-[#1E40AF] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[18px]">info</span>
+                <span>Protected filings shield your personal data from public disclosures under FOIA / RTI open records.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: ROUTING AUTHORITY */}
+      {activeStep === 2 && (
+        <div className="bg-white border border-[#CBD5E1] rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col gap-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-headline text-[20px] font-bold text-[#0F172A] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006c4a]">account_box</span>
+                <span>Designated Routing Public Authority</span>
+              </h2>
+              <p className="text-[14px] text-[#64748B] mt-0.5">
+                Official officer and department with statutory jurisdiction to adjudicate this grievance.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="p-5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-[#006c4a] text-white font-bold flex items-center justify-center text-[16px] shadow-xs">
+                  {currentCase.officer.avatar || 'AO'}
+                </div>
+                <div>
+                  <h3 className="font-headline font-bold text-[18px] text-[#0F172A]">
+                    {currentCase.officer.name}
+                  </h3>
+                  <p className="text-[13px] text-[#006c4a] font-semibold">{currentCase.officer.title}</p>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-3 border-t border-[#E2E8F0] text-[13.5px]">
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Department:</span>
+                  <span className="font-semibold text-[#0F172A]">{currentCase.officer.department}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Jurisdiction:</span>
+                  <span className="font-semibold text-[#0F172A]">{currentCase.officer.jurisdiction}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[#64748B]">Filing Channel:</span>
+                  <span className="font-semibold text-[#0F172A]">{currentCase.officer.email || 'Electronic Portal'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-5 flex flex-col gap-3">
+              <span className="text-[13px] font-bold text-[#0F172A] uppercase tracking-wider">
+                Statutory Compliance Mandate:
+              </span>
+              <p className="text-[13.5px] text-[#475569] leading-relaxed">
+                Under {currentCase.statute}, the designated officer has a mandatory duty to respond to this filing within {currentCase.daysRemaining} days. Failure to reply triggers automatic right of First Appeal.
+              </p>
+              <div className="p-3 bg-[#DCFCE7] border border-[#BBF7D0] rounded-lg text-[12.5px] text-[#166534] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[18px]">verified</span>
+                <span>Jurisdiction and statutory officer verified.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: SCOPE & KEY FACTS */}
+      {activeStep === 3 && (
+        <div className="bg-white border border-[#CBD5E1] rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col gap-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-headline text-[20px] font-bold text-[#0F172A] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006c4a]">fact_check</span>
+                <span>Scope of Demand & Extracted Facts</span>
+              </h2>
+              <p className="text-[14px] text-[#64748B] mt-0.5">
+                Key evidentiary facts and statutory scope supporting your formal legal notice.
+              </p>
+            </div>
+            <button
+              onClick={() => setShowAddFact(true)}
+              className="bg-[#006c4a] hover:bg-[#005137] text-white text-[12.5px] font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]">add</span>
+              <span>Add Legal Fact</span>
+            </button>
+          </div>
+
+          {/* Add Fact Form */}
+          {showAddFact && (
+            <form onSubmit={handleAddFact} className="p-4 bg-[#F1F5F9] border border-[#CBD5E1] rounded-xl flex flex-col gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[12px] font-semibold text-[#475569] mb-1">Fact Label</label>
+                  <input
+                    type="text"
+                    value={newFactLabel}
+                    onChange={(e) => setNewFactLabel(e.target.value)}
+                    placeholder="e.g. Transaction ID / Move-out Date"
+                    className="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-[13px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-semibold text-[#475569] mb-1">Fact Value</label>
+                  <input
+                    type="text"
+                    value={newFactValue}
+                    onChange={(e) => setNewFactValue(e.target.value)}
+                    placeholder="e.g. $2,400 deposit paid on Oct 12, 2023"
+                    className="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-2 text-[13px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+                    required
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddFact(false)}
+                  className="px-3 py-1.5 text-[12px] text-[#64748B] hover:text-[#0F172A] cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="bg-[#0F172A] hover:bg-[#1E293B] text-white px-4 py-1.5 rounded-lg text-[12px] font-semibold cursor-pointer"
+                >
+                  Save Fact
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {currentCase.facts.map((fact) => (
+              <div
+                key={fact.id}
+                className="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl flex items-start justify-between gap-3"
+              >
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded">
+                    {fact.label}
                   </span>
-                ) : (
-                  <span
-                    onClick={() => togglePiiMask(currentCase.piiItems[0]?.id)}
-                    className="bg-[#DCFCE7] text-[#166534] px-1.5 py-0.5 rounded font-mono text-[12px] cursor-pointer hover:bg-[#BBF7D0] transition-colors"
-                    title="Click to re-redact"
-                  >
-                    124 Main St, Springfield
-                  </span>
-                )}{' '}
-                on <span className="bg-[#E2E8F0] px-1.5 py-0.5 rounded font-medium text-[#1E293B]">October 12th, 2023</span>. My
-                contact email is{' '}
-                {currentCase.piiItems[1]?.masked ? (
-                  <span
-                    onClick={() => togglePiiMask(currentCase.piiItems[1]?.id)}
-                    className="bg-[#FED7AA] text-[#9A3412] px-1.5 py-0.5 rounded font-mono text-[12px] line-through decoration-2 decoration-[#9A3412] cursor-pointer hover:bg-[#FDBA74] transition-colors"
-                    title="Click to unmask this email"
-                  >
-                    j.doe@email.com
-                  </span>
-                ) : (
-                  <span
-                    onClick={() => togglePiiMask(currentCase.piiItems[1]?.id)}
-                    className="bg-[#DCFCE7] text-[#166534] px-1.5 py-0.5 rounded font-mono text-[12px] cursor-pointer hover:bg-[#BBF7D0] transition-colors"
-                    title="Click to re-redact"
-                  >
-                    j.doe@email.com
-                  </span>
-                )}
-                .
+                  <p className="text-[14px] font-medium text-[#0F172A] mt-1.5">{fact.value}</p>
+                </div>
+                <button
+                  onClick={() => handleRemoveFact(fact.id)}
+                  className="text-[#94A3B8] hover:text-[#DC2626] cursor-pointer p-1"
+                  title="Remove fact"
+                >
+                  <span className="material-symbols-outlined text-[16px]">delete</span>
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-2 p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl flex flex-col gap-2">
+            <span className="text-[13px] font-bold text-[#0F172A] uppercase tracking-wider">
+              Legal Scope of Request:
+            </span>
+            <textarea
+              value={currentCase.requestScope}
+              onChange={(e) => onUpdateCase({ ...currentCase, requestScope: e.target.value })}
+              rows={3}
+              className="w-full bg-white border border-[#CBD5E1] rounded-xl p-3 text-[14px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* STEP 4: LIVE DRAFT NOTICE EDITOR (PRIMARY CENTERPIECE) */}
+      {activeStep === 4 && (
+        <div className="bg-white border border-[#CBD5E1] rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col gap-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-headline text-[20px] font-bold text-[#0F172A] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006c4a]">edit_document</span>
+                <span>Live Statutory Notice Editor</span>
+              </h2>
+              <p className="text-[14px] text-[#64748B] mt-0.5">
+                Edit and polish your formal legal notice. Fully compliant with statutory citation standards.
               </p>
             </div>
 
-            {/* Auto Redact Toggle */}
-            <div className="flex items-center justify-between pt-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] font-medium text-[#475569]">
-                  Auto-Redact PII {currentCase.autoRedactEnabled ? 'Active' : 'Disabled'}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={handleGenerateAIDraft}
+                disabled={generatingDraft}
+                className="bg-[#006c4a] hover:bg-[#005137] text-white px-3.5 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-all disabled:opacity-50"
+              >
+                <span className="material-symbols-outlined text-[16px] animate-spin-hover">
+                  {generatingDraft ? 'sync' : 'auto_fix_high'}
                 </span>
-              </div>
+                <span>{generatingDraft ? 'Generating...' : 'Regenerate with AI'}</span>
+              </button>
+
               <button
-                onClick={toggleAutoRedact}
-                className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                  currentCase.autoRedactEnabled ? 'bg-[#0F172A]' : 'bg-[#CBD5E1]'
-                }`}
+                onClick={handleCopyDraft}
+                className="bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#0F172A] border border-[#CBD5E1] px-3.5 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors"
               >
-                <div
-                  className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
-                    currentCase.autoRedactEnabled ? 'right-1' : 'left-1'
-                  }`}
-                ></div>
+                <span className="material-symbols-outlined text-[16px]">
+                  {copiedDraft ? 'check' : 'content_copy'}
+                </span>
+                <span>{copiedDraft ? 'Copied!' : 'Copy Notice'}</span>
               </button>
             </div>
           </div>
 
-          {/* Step 2: Grievance Diagnosis & Extracted Facts */}
-          <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
-            <div className="flex justify-between items-center border-b border-[#E2E8F0] pb-3">
-              <div className="flex items-center gap-2 text-[#0F172A]">
-                <span className="material-symbols-outlined text-[#006c4a] text-[20px]">fact_check</span>
-                <h2 className="font-headline font-bold text-[16px]">Extracted Facts</h2>
-              </div>
+          {/* Large, Clean Full-Text Notice Area */}
+          <div className="flex flex-col gap-2">
+            <textarea
+              value={draftNoticeText}
+              onChange={(e) => setDraftNoticeText(e.target.value)}
+              rows={16}
+              className="w-full bg-[#F8FAFC] border-2 border-[#CBD5E1] focus:border-[#006c4a] focus:bg-white rounded-xl p-4 sm:p-5 font-mono text-[13.5px] sm:text-[14px] text-[#0F172A] leading-relaxed outline-none transition-colors shadow-inner"
+              placeholder="Notice draft text..."
+            />
+
+            <div className="flex items-center justify-between text-[12px] text-[#64748B] px-1">
+              <span>{draftNoticeText.length} characters • Ready to serve via registered post or official portal</span>
               <button
-                onClick={() => setShowAddFactModal(true)}
-                className="text-[12px] font-medium text-[#006c4a] hover:underline flex items-center gap-1 cursor-pointer"
+                onClick={() => onDownloadPDF({ ...currentCase, description: draftNoticeText })}
+                className="text-[#006c4a] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-[14px]">add</span>
-                <span>Add Fact</span>
+                <span className="material-symbols-outlined text-[14px]">download</span>
+                <span>Download Print-Ready PDF</span>
               </button>
             </div>
-
-            <ul className="flex flex-col gap-3">
-              {currentCase.facts.map((fact) => (
-                <li
-                  key={fact.id}
-                  className="flex items-start justify-between gap-2 border-b border-[#F1F5F9] pb-2.5 last:border-0 last:pb-0 group"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <span className="material-symbols-outlined text-[#006c4a] text-[18px] mt-0.5">
-                      check_circle
-                    </span>
-                    <div>
-                      <span className="text-[11px] uppercase tracking-wider font-bold text-[#64748B] block">
-                        {fact.label}
-                      </span>
-                      <span className="text-[14px] font-medium text-[#1E293B]">
-                        {fact.value}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleDeleteFact(fact.id)}
-                    className="text-[#94A3B8] hover:text-[#BA1A1A] opacity-0 group-hover:opacity-100 transition-opacity text-[14px] p-1"
-                    title="Remove Fact"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">close</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           </div>
         </div>
+      )}
 
-        {/* Main Central Stage: Step 4 Draft Generator & Step 3 Routing (8 cols) */}
-        <div className="lg:col-span-8 flex flex-col gap-6">
-          <div className="bg-white border border-[#CBD5E1] rounded-xl flex flex-col h-full shadow-sm border-t-4 border-t-[#0F172A] overflow-hidden">
-            {/* Live Drafting Header */}
-            <div className="p-4 sm:p-5 border-b border-[#E2E8F0] flex flex-wrap justify-between items-center gap-3 bg-[#F8FAFC]">
-              <div className="flex items-center gap-2 text-[#0F172A]">
-                <span className="material-symbols-outlined text-[24px]">edit_document</span>
-                <h2 className="font-headline font-bold text-[18px] sm:text-[20px]">Live Drafting</h2>
-              </div>
-
-              <div className="flex items-center flex-wrap gap-2">
-                <button
-                  onClick={handleGenerateAIDraft}
-                  disabled={generatingDraft}
-                  className="bg-[#006c4a] hover:bg-[#005137] text-white text-[13px] font-semibold px-3.5 py-2 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-xs disabled:opacity-70"
-                >
-                  <span className="material-symbols-outlined text-[16px] animate-pulse">auto_awesome</span>
-                  <span>{generatingDraft ? 'Generating Notice...' : 'AI Polish Draft'}</span>
-                </button>
-
-                <button
-                  onClick={() => {
-                    const textToCopy = generatedDraftText ||
-                      `RE: Formal Legal Notice under ${currentCase.statute}\nTo: ${currentCase.officer.name}, ${currentCase.officer.title}\n\nScope:\n${currentCase.requestScope}\n\nDate: ${currentCase.filedDate}`;
-                    navigator.clipboard.writeText(textToCopy);
-                    setCopiedNotification(true);
-                    setTimeout(() => setCopiedNotification(false), 2000);
-                  }}
-                  className="bg-white hover:bg-[#F1F5F9] text-[#334155] border border-[#CBD5E1] text-[13px] font-medium px-3 py-2 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <span className="material-symbols-outlined text-[16px]">
-                    {copiedNotification ? 'check' : 'content_copy'}
-                  </span>
-                  <span>{copiedNotification ? 'Copied!' : 'Copy'}</span>
-                </button>
-
-                <button
-                  onClick={() => onDownloadPDF(currentCase)}
-                  className="bg-[#0F172A] hover:bg-[#1E293B] text-white text-[13px] font-medium px-4 py-2 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm"
-                >
-                  <span className="material-symbols-outlined text-[18px]">download</span>
-                  <span>PDF</span>
-                </button>
-              </div>
+      {/* STEP 5: ADVERSARIAL STRESS TESTING */}
+      {activeStep === 5 && (
+        <div className="bg-white border border-[#CBD5E1] rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col gap-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-headline text-[20px] font-bold text-[#0F172A] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006c4a]">health_and_safety</span>
+                <span>Adversarial Legal Stress Test</span>
+              </h2>
+              <p className="text-[14px] text-[#64748B] mt-0.5">
+                Simulates defense arguments and exemption loopholes the opposing party might raise.
+              </p>
             </div>
 
-            {/* Split Drafting Pane */}
-            <div className="flex flex-col md:flex-row flex-grow">
-              {/* Inputs Left (5/12) */}
-              <div className="w-full md:w-5/12 p-4 sm:p-5 border-b md:border-b-0 md:border-r border-[#E2E8F0] bg-[#FAFAFA] flex flex-col gap-4">
-                {/* Step 3: Officer Router (Contextual) */}
-                <div className="bg-white border border-[#CBD5E1] rounded-lg p-3.5 flex items-start gap-3 relative overflow-hidden shadow-xs">
-                  <div className="absolute right-0 top-0 bottom-0 w-1 bg-[#006c4a]"></div>
-                  <img
-                    alt={currentCase.officer.name}
-                    className="w-12 h-12 rounded-lg object-cover border border-[#E2E8F0]"
-                    src={currentCase.officer.avatar}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-[10px] font-bold text-[#64748B] block uppercase tracking-wider">
-                      ROUTED TO
-                    </span>
-                    <span className="font-headline font-bold text-[14px] text-[#0F172A] block truncate">
-                      {currentCase.officer.name}
-                    </span>
-                    <span className="text-[12px] text-[#64748B] block truncate">
-                      {currentCase.officer.title} • {currentCase.officer.department}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Request Scope */}
-                <div className="flex flex-col gap-1.5">
-                  <div className="flex justify-between items-center">
-                    <label className="text-[13px] font-semibold text-[#1E293B]">Request Scope & Facts</label>
-                    <span className="text-[11px] text-[#94A3B8]">Syncs live</span>
-                  </div>
-                  <textarea
-                    rows={4}
-                    value={currentCase.requestScope}
-                    onChange={handleScopeChange}
-                    placeholder="Describe the specific documents or relief sought..."
-                    className="w-full border border-[#CBD5E1] rounded-lg focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] bg-white text-[13.5px] p-3 text-[#1E293B] resize-none leading-relaxed transition-colors"
-                  />
-                </div>
-
-                {/* Date Range */}
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[13px] font-semibold text-[#1E293B]">Incident / Reference Date</label>
-                  <input
-                    type="date"
-                    value={currentCase.dateRange}
-                    onChange={handleDateChange}
-                    className="w-full border border-[#CBD5E1] rounded-lg focus:border-[#0F172A] focus:ring-1 focus:ring-[#0F172A] bg-white text-[13.5px] p-2.5 text-[#1E293B] transition-colors"
-                  />
-                </div>
-
-                {/* Quick Legal Clause Injectors */}
-                <div className="flex flex-col gap-1.5 pt-1">
-                  <span className="text-[11px] font-bold text-[#64748B] uppercase tracking-wider">
-                    Quick Clause Injections
-                  </span>
-                  <div className="flex flex-col gap-1.5">
-                    <button
-                      onClick={handleQuickFixHardship}
-                      className={`text-left px-2.5 py-1.5 rounded-lg border text-[12px] font-medium flex items-center justify-between transition-colors cursor-pointer ${
-                        currentCase.hasHardshipClause
-                          ? 'bg-[#F0FDF4] border-[#86EFAC] text-[#166534]'
-                          : 'bg-white border-[#E2E8F0] hover:border-[#CBD5E1] text-[#475569]'
-                      }`}
-                    >
-                      <span>Public Interest Fee Waiver Clause</span>
-                      <span className="material-symbols-outlined text-[16px]">
-                        {currentCase.hasHardshipClause ? 'check_circle' : 'add_circle'}
-                      </span>
-                    </button>
-
-                    <button
-                      onClick={() => {
-                        const newScope = currentCase.requestScope.includes('Electronic copy')
-                          ? currentCase.requestScope
-                          : currentCase.requestScope + ' Provide records in native electronic format (PDF/MP4) via email.';
-                        onUpdateCase({ ...currentCase, requestScope: newScope });
-                      }}
-                      className="text-left px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] hover:border-[#CBD5E1] bg-white text-[12px] font-medium text-[#475569] flex items-center justify-between transition-colors cursor-pointer"
-                    >
-                      <span>Demand Electronic Delivery (No Print Fees)</span>
-                      <span className="material-symbols-outlined text-[16px]">add_circle</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Preview Right (7/12) */}
-              <div className="w-full md:w-7/12 p-4 sm:p-6 bg-[#F1F5F9] flex items-center justify-center overflow-y-auto max-h-[580px]">
-                {/* Paper Legal Sheet matching Screenshot 2 */}
-                <div
-                  id="legal-document-print-area"
-                  className="w-full max-w-[480px] bg-white border border-[#E2E8F0] shadow-md p-6 sm:p-8 flex flex-col gap-4 font-serif-legal text-[13px] leading-relaxed text-[#334155] rounded-sm relative whitespace-pre-wrap"
-                >
-                  {generatedDraftText ? (
-                    <div>{generatedDraftText}</div>
-                  ) : (
-                    <>
-                      <div className="text-right border-b border-[#E2E8F0] pb-3 mb-1">
-                        <p className="font-bold text-[#0F172A]">{currentCase.filedDate || 'October 24, 2024'}</p>
-                      </div>
-
-                      <div className="text-[12.5px] leading-tight">
-                        <p className="font-bold text-[#0F172A]">To: {currentCase.officer.name}</p>
-                        <p>{currentCase.officer.department}</p>
-                        <p>{currentCase.officer.title}</p>
-                      </div>
-
-                      <div className="mt-1">
-                        <p className="font-bold text-[#0F172A] border-b border-[#F1F5F9] pb-1">
-                          RE: Formal Statutory Notice under {currentCase.statute}
-                        </p>
-                      </div>
-
-                      <div className="flex flex-col gap-3 text-[12.5px]">
-                        <p>Dear {currentCase.officer.name.split(' ')[1] || 'Official'},</p>
-                        <p>
-                          Under the provisions of {currentCase.statute}, I am writing to submit this formal notice and demand regarding the following matter:
-                        </p>
-
-                        <ul className="list-disc pl-5 flex flex-col gap-1.5">
-                          <li className="bg-[#82f5c1]/30 px-1 rounded">
-                            {currentCase.requestScope || 'Complete records and relief sought.'}
-                          </li>
-                          {currentCase.dateRange && (
-                            <li>
-                              Pertaining to incident / transaction on {currentCase.dateRange}.
-                            </li>
-                          )}
-                        </ul>
-
-                        {currentCase.hasHardshipClause && (
-                          <p className="bg-[#FEF3C7]/40 border-l-2 border-[#D97706] pl-2 text-[12px] italic text-[#92400E]">
-                            Fee Waiver Justification: I request that all search and duplication fees be waived as the disclosure of these records serves the public interest and news dissemination.
-                          </p>
-                        )}
-
-                        <p>
-                          Please acknowledge receipt of this filing within the statutory response period of {currentCase.daysRemaining} days.
-                        </p>
-                      </div>
-
-                      <div className="mt-auto pt-4 border-t border-[#F1F5F9]">
-                        <p>Sincerely,</p>
-                        <p className="font-bold tracking-wider text-[#0F172A] mt-1">
-                          {currentCase.autoRedactEnabled ? '[REDACTED REQUESTER]' : 'Citizen Requester'}
-                        </p>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Lower Grid: Steps 5, 6, 7 matching Screenshot 2 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Step 5: Stress-Test Card */}
-        <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-            <div className="flex items-center gap-2 text-[#0F172A]">
-              <span className="material-symbols-outlined text-[#006c4a] text-[20px]">health_and_safety</span>
-              <h2 className="font-headline font-bold text-[16px]">Stress-Test</h2>
-            </div>
             <button
               onClick={handleRunStressTest}
               disabled={stressTesting}
-              className="text-[11px] bg-[#006c4a] text-white hover:bg-[#005137] font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-60"
+              className="bg-[#006c4a] hover:bg-[#005137] text-white px-4 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-all disabled:opacity-50"
             >
-              <span className="material-symbols-outlined text-[13px] animate-spin">
-                {stressTesting ? 'sync' : 'bolt'}
+              <span className="material-symbols-outlined text-[16px]">
+                {stressTesting ? 'sync' : 'security'}
               </span>
-              <span>{stressTesting ? 'Auditing...' : 'AI Audit'}</span>
+              <span>{stressTesting ? 'Simulating Opposing Counsel...' : 'Run Stress Test'}</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-4">
-            {/* Radial Gauge SVG */}
-            <div className="relative w-20 h-20 flex-shrink-0">
-              <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                <path
-                  className="text-[#E2E8F0]"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3.2"
-                />
-                <path
-                  className="text-[#059669] gauge-circle"
-                  d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeDasharray={`${currentCase.score}, 100`}
-                  strokeWidth="3.2"
-                  strokeLinecap="round"
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center flex-col">
-                <span className="font-headline font-bold text-[18px] text-[#059669] leading-none">
-                  {currentCase.score}%
-                </span>
-                {liveStressResult?.grade && (
-                  <span className="text-[10px] font-bold text-[#64748B] mt-0.5">
-                    {liveStressResult.grade}
-                  </span>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Vulnerabilities Detected */}
+            <div className="bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-5 flex flex-col gap-3">
+              <span className="text-[13px] font-bold text-[#991B1B] uppercase tracking-wider flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[18px]">warning</span>
+                Potential Defenses & Loopholes:
+              </span>
+              <ul className="flex flex-col gap-2 text-[13.5px] text-[#7F1D1D] list-disc list-inside">
+                {stressResult?.vulnerabilities?.map((vuln, idx) => (
+                  <li key={idx} className="leading-snug">{vuln}</li>
+                )) || (
+                  <>
+                    <li>Agency may claim standard search and duplication fees to stall disclosure.</li>
+                    <li>Opposing party may allege lack of specific transaction timestamps.</li>
+                  </>
                 )}
-              </div>
+              </ul>
             </div>
 
-            <div>
-              <span className="font-bold text-[14px] text-[#0F172A] block">
-                Filing Success Score
+            {/* Recommended Counter-Measures */}
+            <div className="bg-[#F0FDF4] border border-[#86EFAC] rounded-xl p-5 flex flex-col gap-3">
+              <span className="text-[13px] font-bold text-[#166534] uppercase tracking-wider flex items-center gap-1.5">
+                <span className="material-symbols-outlined text-[18px]">verified_user</span>
+                Recommended Safeguards:
               </span>
-              <span className="text-[12px] text-[#64748B] block mt-0.5">
-                {liveStressResult ? 'Audited against counter-arguments' : 'Based on jurisdictional acceptance rates.'}
-              </span>
+              <ul className="flex flex-col gap-2 text-[13.5px] text-[#14532D] list-disc list-inside">
+                {stressResult?.recommendedFixes?.map((fix, idx) => (
+                  <li key={idx} className="leading-snug">{fix}</li>
+                )) || (
+                  <>
+                    <li>Attach Public Interest Fee Waiver declaration under statutory poverty standards.</li>
+                    <li>Cite mandatory statutory segregation clause for non-exempt portions.</li>
+                  </>
+                )}
+              </ul>
+
+              <div className="mt-2 pt-3 border-t border-[#BBF7D0] flex items-center justify-between">
+                <span className="text-[12.5px] font-bold text-[#166534]">Hardship Fee Waiver Clause</span>
+                <button
+                  onClick={toggleHardshipClause}
+                  className={`text-[12px] font-bold px-3 py-1 rounded-lg cursor-pointer transition-colors ${
+                    currentCase.hasHardshipClause
+                      ? 'bg-[#166534] text-white'
+                      : 'bg-white text-[#166534] border border-[#166534]'
+                  }`}
+                >
+                  {currentCase.hasHardshipClause ? '✓ Applied (+12 Score)' : '+ Apply Fix'}
+                </button>
+              </div>
             </div>
           </div>
-
-          {/* AI Audit Vulnerabilities List if available */}
-          {liveStressResult && liveStressResult.vulnerabilities?.length > 0 ? (
-            <div className="bg-[#FFFBEB] border border-[#FEF3C7] rounded-lg p-3 flex flex-col gap-2 max-h-36 overflow-y-auto">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#92400E]">
-                Audited Vulnerabilities:
-              </span>
-              {liveStressResult.vulnerabilities.map((v, i) => (
-                <div key={i} className="text-[12px] text-[#92400E] border-b border-[#FDE68A] pb-1.5 last:border-0 last:pb-0">
-                  <p className="font-semibold">{v.title}</p>
-                  <p className="text-[11px] opacity-90">{v.description}</p>
-                </div>
-              ))}
-            </div>
-          ) : !currentCase.hasHardshipClause ? (
-            <div className="bg-[#FFFBEB] border border-[#FEF3C7] rounded-lg p-3.5 flex flex-col gap-2">
-              <div className="flex items-start gap-2 text-[#92400E]">
-                <span className="material-symbols-outlined text-[18px] mt-0.5">warning</span>
-                <span className="font-bold text-[12px]">Strict Rejection Check</span>
-              </div>
-              <p className="text-[12.5px] text-[#92400E] leading-tight">
-                Fee waiver request missing justification. High risk of stall tactics.
-              </p>
-              <button
-                onClick={handleQuickFixHardship}
-                className="bg-white border border-[#D97706] text-[#D97706] hover:bg-[#FEF3C7] font-semibold text-[12px] px-3 py-1.5 rounded-md self-start transition-colors cursor-pointer shadow-xs"
-              >
-                Quick Fix: Add Hardship Clause
-              </button>
-            </div>
-          ) : (
-            <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-3.5 flex flex-col gap-2">
-              <div className="flex items-start gap-2 text-[#166534]">
-                <span className="material-symbols-outlined text-[18px] mt-0.5">check_circle</span>
-                <span className="font-bold text-[12px]">Rejection Vulnerability Resolved</span>
-              </div>
-              <p className="text-[12.5px] text-[#166534] leading-tight">
-                Hardship clause added! Zero-cost statutory exemption successfully claimed.
-              </p>
-              <button
-                onClick={handleQuickFixHardship}
-                className="text-[11px] text-[#64748B] hover:text-[#0F172A] underline self-start cursor-pointer"
-              >
-                Remove clause
-              </button>
-            </div>
-          )}
         </div>
+      )}
 
-        {/* Step 6: Lifecycle Tracker Card */}
-        <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
-          <div className="flex items-center gap-2 text-[#0F172A] border-b border-[#E2E8F0] pb-3">
-            <span className="material-symbols-outlined text-[#006c4a] text-[20px]">hourglass_empty</span>
-            <h2 className="font-headline font-bold text-[16px]">Lifecycle</h2>
-          </div>
-
-          <div className="flex-grow flex flex-col items-center justify-center gap-3 py-2">
-            <div className="bg-[#059669]/10 text-[#059669] px-4 py-2 rounded-full flex items-center gap-2 border border-[#059669]/20 shadow-xs">
-              <span className="material-symbols-outlined text-[20px]">calendar_clock</span>
-              <span className="font-headline font-bold text-[15px]">
-                {currentCase.daysRemaining} Days Remaining
-              </span>
+      {/* STEP 6: AGENCY RESPONSE DECODER */}
+      {activeStep === 6 && (
+        <div className="bg-white border border-[#CBD5E1] rounded-2xl p-6 sm:p-7 shadow-sm flex flex-col gap-5 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0]">
+            <div>
+              <h2 className="font-headline text-[20px] font-bold text-[#0F172A] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#006c4a]">translate</span>
+                <span>Agency Response Decoder</span>
+              </h2>
+              <p className="text-[14px] text-[#64748B] mt-0.5">
+                Paste official rejection or delay notices from government or corporate parties to decode legal subtext.
+              </p>
             </div>
-            <p className="text-[12.5px] text-center text-[#64748B] max-w-[220px]">
-              Statutory deadline for initial agency response under {currentCase.statute}.
-            </p>
-          </div>
 
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-3 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#64748B] text-[18px]">auto_graph</span>
-              <span className="text-[12.5px] font-medium text-[#475569]">Auto-Escalation on Lapse</span>
-            </div>
             <button
-              onClick={toggleAutoEscalate}
-              className={`w-9 h-5 rounded-full transition-colors relative cursor-pointer ${
-                currentCase.autoEscalateEnabled ? 'bg-[#006c4a]' : 'bg-[#CBD5E1]'
-              }`}
+              onClick={handleDecodeResponse}
+              disabled={decodingResponse}
+              className="bg-[#006c4a] hover:bg-[#005137] text-white px-4 py-2 rounded-xl text-[13px] font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs transition-all disabled:opacity-50"
             >
-              <div
-                className={`w-3.5 h-3.5 rounded-full bg-white absolute top-0.5 transition-transform ${
-                  currentCase.autoEscalateEnabled ? 'right-0.5' : 'left-0.5'
-                }`}
-              ></div>
+              <span className="material-symbols-outlined text-[16px]">
+                {decodingResponse ? 'sync' : 'bolt'}
+              </span>
+              <span>{decodingResponse ? 'Decoding Official Subtext...' : 'Decode Statement'}</span>
             </button>
           </div>
-        </div>
 
-        {/* Step 7: Response Interpreter Card */}
-        <div className="bg-white border border-[#CBD5E1] rounded-xl p-5 flex flex-col gap-3.5 shadow-sm">
-          <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-3">
-            <div className="flex items-center gap-2 text-[#0F172A]">
-              <span className="material-symbols-outlined text-[#006c4a] text-[20px]">translate</span>
-              <h2 className="font-headline font-bold text-[16px]">Interpreter</h2>
-            </div>
-            <span className="text-[11px] text-[#64748B] bg-[#F1F5F9] px-2 py-0.5 rounded font-medium">
-              Legalese Decoder
-            </span>
-          </div>
-
-          {/* Interactive Response Sample Selector */}
-          <div className="flex flex-col gap-1">
-            <label className="text-[10px] font-bold text-[#64748B] uppercase tracking-wider">
-              Select Preset or Paste Letter:
+          <div className="flex flex-col gap-3">
+            <label className="text-[13px] font-bold text-[#0F172A] uppercase tracking-wider">
+              Paste Agency / Landlord / Vendor Statement:
             </label>
-            <select
-              value={selectedInterpreterSample}
-              onChange={(e) => {
-                setSelectedInterpreterSample(e.target.value);
-                setCustomDecodedResult(null);
-              }}
-              className="w-full text-[12px] bg-[#F8FAFC] border border-[#CBD5E1] rounded-lg p-1.5 text-[#1E293B] cursor-pointer"
-            >
-              <option value="exemption_pending_investigation">
-                Agency Claim: Pending Active Investigation Exemption
-              </option>
-              <option value="glomar_neither_confirm_nor_deny">
-                Agency Claim: "Neither Confirm Nor Deny" (Glomar)
-              </option>
-              <option value="excessive_fee_estimate">
-                Agency Claim: $1,850 Clerical Search Fee Estimate
-              </option>
-              <option value="partial_redaction_pii">
-                Agency Claim: Third-Party Redactions Applied
-              </option>
-            </select>
-          </div>
-
-          {/* Custom Agency Input & Button */}
-          <div className="flex items-center gap-1.5">
-            <input
-              type="text"
+            <textarea
               value={customAgencyText}
               onChange={(e) => setCustomAgencyText(e.target.value)}
-              placeholder="Or paste any reply letter line..."
-              className="flex-1 text-[11.5px] border border-[#CBD5E1] rounded-md px-2 py-1 bg-white text-[#1E293B]"
-              onKeyDown={(e) => e.key === 'Enter' && handleDecodeAgencyStatement()}
+              placeholder="e.g. 'The requested records are exempt under Section 8(1)(h) pending ongoing inquiry, and your refund request cannot be entertained...'"
+              rows={3}
+              className="w-full bg-[#F8FAFC] border border-[#CBD5E1] focus:border-[#006c4a] rounded-xl p-3 text-[14px] text-[#0F172A] outline-none"
             />
-            <button
-              onClick={handleDecodeAgencyStatement}
-              disabled={decodingCustom || !customAgencyText.trim()}
-              className="bg-[#0F172A] hover:bg-[#1E293B] text-white text-[11px] font-medium px-2.5 py-1 rounded-md transition-colors disabled:opacity-50 cursor-pointer"
-            >
-              {decodingCustom ? '...' : 'Decode AI'}
-            </button>
           </div>
 
-          {/* Side-by-side DEPT SAID vs ACTUALLY MEANS */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-auto text-[12px]">
-            <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg p-2 flex flex-col gap-1">
-              <span className="font-bold text-[10px] text-[#64748B] uppercase tracking-wider flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#94A3B8]"></span>
-                Dept Said
-              </span>
-              <p className="text-[11px] text-[#475569] italic leading-tight line-clamp-3">
-                "{customDecodedResult?.departmentStatement || decoded.departmentStatement}"
-              </p>
-            </div>
-
-            <div className="bg-[#F0FDF4] border border-[#BBF7D0] rounded-lg p-2 flex flex-col gap-1">
-              <span className="font-bold text-[10px] text-[#166534] uppercase tracking-wider flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#166534]"></span>
-                Actually Means
-              </span>
-              <p className="text-[11px] text-[#166534] font-medium leading-tight line-clamp-3">
-                {customDecodedResult?.actualMeaning || decoded.actualMeaning}
-              </p>
-            </div>
-          </div>
-
-          <div className="text-[11px] text-[#006c4a] bg-[#DCFCE7]/60 p-2 rounded-lg flex items-center gap-1.5 font-medium">
-            <span className="material-symbols-outlined text-[14px]">arrow_circle_right</span>
-            <span className="truncate">
-              {customDecodedResult?.recommendedAction || decoded.recommendedAction}
+          {/* Decoded Output */}
+          <div className="p-5 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl flex flex-col gap-4">
+            <span className="text-[13px] font-bold text-[#0F172A] uppercase tracking-wider">
+              Legal Analysis & Action Roadmap:
             </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Add Fact Modal */}
-      {showAddFactModal && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-150">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl border border-[#E2E8F0]">
-            <div className="flex justify-between items-center pb-3 border-b border-[#E2E8F0]">
-              <h3 className="font-headline font-bold text-[18px] text-[#0F172A]">Add Extracted Fact</h3>
-              <button
-                onClick={() => setShowAddFactModal(false)}
-                className="text-[#64748B] hover:text-[#0F172A]"
-              >
-                <span className="material-symbols-outlined">close</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-3.5 my-4">
-              <div>
-                <label className="text-[12px] font-bold text-[#475569] uppercase tracking-wider block mb-1">
-                  Fact Type / Label
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Monetary Relief Demanded, Court Docket #, Vehicle Registration"
-                  value={newFactLabel}
-                  onChange={(e) => setNewFactLabel(e.target.value)}
-                  className="w-full border border-[#CBD5E1] rounded-lg p-2 text-[14px]"
-                />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="bg-white p-4 rounded-xl border border-[#E2E8F0]">
+                <p className="text-[12px] font-bold text-[#DC2626] uppercase">Real Meaning / Hidden Reason</p>
+                <p className="text-[14px] text-[#334155] mt-1 font-medium">
+                  {decodedResult?.plainEnglish || 'Bureaucratic delay tactic to avoid statutory disclosure window.'}
+                </p>
               </div>
 
-              <div>
-                <label className="text-[12px] font-bold text-[#475569] uppercase tracking-wider block mb-1">
-                  Fact Value / Specific Detail
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. $1,499.00 or CA-99214"
-                  value={newFactValue}
-                  onChange={(e) => setNewFactValue(e.target.value)}
-                  className="w-full border border-[#CBD5E1] rounded-lg p-2 text-[14px]"
-                />
+              <div className="bg-white p-4 rounded-xl border border-[#E2E8F0]">
+                <p className="text-[12px] font-bold text-[#006c4a] uppercase">Immediate Citizen Counter-Move</p>
+                <p className="text-[14px] text-[#334155] mt-1 font-medium">
+                  {decodedResult?.recommendedNextStep || 'File First Statutory Appeal citing arbitrary denial and fee waiver mandate.'}
+                </p>
               </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0]">
-              <button
-                onClick={() => setShowAddFactModal(false)}
-                className="px-4 py-2 rounded-lg text-[13px] text-[#64748B] hover:bg-[#F1F5F9]"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleAddFact}
-                className="px-4 py-2 rounded-lg text-[13px] font-medium bg-[#0F172A] text-white hover:bg-[#1E293B]"
-              >
-                Save Fact
-              </button>
             </div>
           </div>
         </div>
