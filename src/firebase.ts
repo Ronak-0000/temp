@@ -5,6 +5,7 @@ import {
   signInWithPopup,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   updateProfile,
   signOut,
   User,
@@ -186,6 +187,20 @@ export async function signUpWithEmail(email: string, pass: string, displayName?:
     return user;
   } catch (error: any) {
     console.error('Email Sign-Up Error:', error);
+    throw error;
+  }
+}
+
+// Send Email Verification
+export async function sendUserEmailVerification(user?: User): Promise<void> {
+  const targetUser = user || auth.currentUser;
+  if (!targetUser) {
+    throw new Error('No user is currently signed in to send verification email.');
+  }
+  try {
+    await sendEmailVerification(targetUser);
+  } catch (error: any) {
+    console.error('Send Email Verification Error:', error);
     throw error;
   }
 }

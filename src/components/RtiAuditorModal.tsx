@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { auditRtiApi, RtiAuditResponse } from '../services/api';
+import React, { useState, useRef, useEffect } from 'react';
+import { auditRtiApi, analyzeDocumentApi, RtiAuditResponse } from '../services/api';
 
 interface RtiAuditorModalProps {
   selectedCity: string;
@@ -33,6 +33,67 @@ export const RtiAuditorModal: React.FC<RtiAuditorModalProps> = ({
   const [auditError, setAuditError] = useState<string | null>(null);
   const [copiedDraft, setCopiedDraft] = useState(false);
 
+  // Document / PDF Upload State
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [isProcessingFile, setIsProcessingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Close on Escape key press
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadedFileName(file.name);
+    setIsProcessingFile(true);
+    setAuditError(null);
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const result = reader.result as string;
+      const base64Data = result.split(',')[1] || result;
+
+      try {
+        setAuditing(true);
+        // Extract text & diagnosis using document analysis
+        const docAnalysis = await analyzeDocumentApi({
+          fileBase64: base64Data,
+          mimeType: file.type || 'application/pdf',
+          fileName: file.name,
+          jurisdiction: selectedCity,
+        });
+
+        if (docAnalysis) {
+          const extractedGrievance = `${docAnalysis.title}\n${docAnalysis.legalDiagnosis || ''}\n${docAnalysis.requestScope || ''}`.trim();
+          setRtiText(extractedGrievance);
+          // Run RTI quality audit on the extracted text
+          const audit = await auditRtiApi(extractedGrievance, selectedCity);
+          setAuditResult(audit);
+        }
+      } catch (err: any) {
+        console.error('PDF extraction error in RTI auditor:', err);
+        setAuditError(err?.message || 'Could not extract text from document. Please copy-paste text instead.');
+      } finally {
+        setIsProcessingFile(false);
+        setAuditing(false);
+      }
+    };
+    reader.onerror = () => {
+      setIsProcessingFile(false);
+      setAuditError('Failed to read the uploaded document.');
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleRunAudit = async (customText?: string) => {
     const text = customText !== undefined ? customText : rtiText;
     if (!text.trim()) return;
@@ -57,8 +118,18 @@ export const RtiAuditorModal: React.FC<RtiAuditorModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-[#CBD5E1] overflow-hidden">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200 cursor-pointer"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-[#CBD5E1] overflow-hidden cursor-default"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E2E8F0] flex justify-between items-center bg-[#F8FAFC]">
           <div className="flex items-center gap-3">
@@ -75,7 +146,7 @@ export const RtiAuditorModal: React.FC<RtiAuditorModalProps> = ({
                 </span>
               </div>
               <p className="text-[12.5px] text-[#64748B]">
-                Check for Section 2(f) questions traps, Section 8 exemptions, and get a 100% reject-proof RTI draft
+                Audit draft questions or upload rejection letters/PDFs to get a reject-proof statutory RTI draft
               </p>
             </div>
           </div>
@@ -90,11 +161,51 @@ export const RtiAuditorModal: React.FC<RtiAuditorModalProps> = ({
 
         {/* Body */}
         <div className="p-6 overflow-y-auto flex-grow flex flex-col gap-6">
-          {/* Input Section */}
-          <div className="flex flex-col gap-2">
+          {/* Input & PDF Upload Section */}
+          <div className="flex flex-col gap-3">
+            {/* PDF Upload Banner */}
+            <div className="p-3.5 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-white border border-[#CBD5E1] flex items-center justify-center text-[#006c4a] shadow-xs shrink-0">
+                  <span className="material-symbols-outlined text-[22px]">upload_file</span>
+                </div>
+                <div>
+                  <p className="text-[13px] font-bold text-[#0F172A]">
+                    {uploadedFileName ? `Loaded: ${uploadedFileName}` : 'Have an RTI Draft or Govt Rejection Order in PDF?'}
+                  </p>
+                  <p className="text-[11.5px] text-[#64748B]">
+                    {uploadedFileName
+                      ? 'Document extracted. Audit results generated below.'
+                      : 'Upload PIO reply, Section 8 rejection letter, or application draft (PDF / Image)'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleFileUpload}
+                  accept=".pdf,.png,.jpg,.jpeg,.txt,.doc,.docx"
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={isProcessingFile || auditing}
+                  className="bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#CBD5E1] font-semibold text-[12.5px] px-3.5 py-2 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                >
+                  <span className="material-symbols-outlined text-[16px]">
+                    {isProcessingFile ? 'sync' : 'attach_file'}
+                  </span>
+                  <span>{uploadedFileName ? 'Upload Different PDF' : 'Upload PDF / Doc'}</span>
+                </button>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between">
               <label className="text-[13px] font-bold text-[#0F172A]">
-                Enter Your RTI Questions or Draft:
+                Or Type / Paste Your RTI Questions:
               </label>
               <div className="flex items-center gap-1.5 text-[12px] text-[#64748B]">
                 <span>Try sample:</span>
@@ -127,7 +238,7 @@ export const RtiAuditorModal: React.FC<RtiAuditorModalProps> = ({
               </span>
               <button
                 onClick={() => handleRunAudit()}
-                disabled={auditing || !rtiText.trim()}
+                disabled={auditing || isProcessingFile || !rtiText.trim()}
                 className="bg-[#006c4a] hover:bg-[#005137] text-white font-bold text-[13.5px] px-6 py-2.5 rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-sm disabled:opacity-60"
               >
                 {auditing ? (
@@ -287,7 +398,7 @@ export const RtiAuditorModal: React.FC<RtiAuditorModalProps> = ({
                             );
                             onClose();
                           }}
-                          className="bg-[#006c4a] hover:bg-[#005137] text-white font-bold text-[12.5px] px-4 py-1.5 rounded-lg flex items-center gap-1 transition-all cursor-pointer shadow-xs"
+                          className="bg-[#006c4a] hover:bg-[#005137] text-white font-bold text-[12.5px] px-4 py-1.5 rounded-lg flex items-center gap-1 transition-all cursor-pointer shadow-xs hover:scale-[1.02]"
                         >
                           <span>Open in Workspace</span>
                           <span className="material-symbols-outlined text-[16px]">arrow_forward</span>

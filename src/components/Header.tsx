@@ -33,16 +33,38 @@ export const Header: React.FC<HeaderProps> = ({
   unreadNotifications = 2,
   filingsCount = 0,
 }) => {
-  const { user, loading, signOut } = useAuth();
+  const { user, loading, signOut, sendVerificationEmail, reloadUser } = useAuth();
   const [showCityMenu, setShowCityMenu] = useState(false);
   const [showNotificationMenu, setShowNotificationMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authWorking, setAuthWorking] = useState(false);
+  const [verifSent, setVerifSent] = useState(false);
+  const [verifError, setVerifError] = useState<string | null>(null);
 
   const cityMenuRef = useRef<HTMLDivElement>(null);
   const notificationMenuRef = useRef<HTMLDivElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  const handleSendVerification = async () => {
+    setVerifError(null);
+    setVerifSent(false);
+    try {
+      await sendVerificationEmail();
+      setVerifSent(true);
+      setTimeout(() => setVerifSent(false), 5000);
+    } catch (err: any) {
+      setVerifError(err?.message || 'Could not send verification email.');
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    try {
+      await reloadUser();
+    } catch (err) {
+      console.warn('Could not reload user status:', err);
+    }
+  };
 
   // Close dropdowns on outside click or Escape key
   useEffect(() => {
@@ -271,6 +293,48 @@ export const Header: React.FC<HeaderProps> = ({
                         <div className="text-[11px] text-[#64748B] truncate">{user.email || 'citizen@caseloop.app'}</div>
                       </div>
                     </div>
+
+                    {/* Email Verification Status */}
+                    {user.email && (
+                      <div className="mt-2 p-2 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[11.5px]">
+                        <div className="flex items-center justify-between">
+                          <span className="font-medium text-[#475569]">Email Status</span>
+                          {user.emailVerified ? (
+                            <span className="inline-flex items-center gap-1 text-[#059669] font-semibold bg-[#DCFCE7] px-2 py-0.5 rounded-full text-[10.5px]">
+                              <span className="material-symbols-outlined text-[13px]">verified</span>
+                              Verified
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[#D97706] font-semibold bg-[#FEF3C7] px-2 py-0.5 rounded-full text-[10.5px]">
+                              <span className="material-symbols-outlined text-[13px]">pending</span>
+                              Unverified
+                            </span>
+                          )}
+                        </div>
+
+                        {!user.emailVerified && (
+                          <div className="mt-2 pt-2 border-t border-[#E2E8F0] flex flex-col gap-1">
+                            <button
+                              onClick={handleSendVerification}
+                              className="text-left text-[#006c4a] hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-[14px]">forward_to_inbox</span>
+                              {verifSent ? 'Verification link sent!' : 'Send Verification Email'}
+                            </button>
+                            <button
+                              onClick={handleCheckVerification}
+                              className="text-left text-[#64748B] hover:text-[#0F172A] flex items-center gap-1 cursor-pointer text-[11px]"
+                            >
+                              <span className="material-symbols-outlined text-[13px]">refresh</span>
+                              Check status after verifying
+                            </button>
+                            {verifError && (
+                              <p className="text-[11px] text-[#DC2626] mt-1 leading-snug">{verifError}</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    )}
 
                     <div className="mt-2 flex flex-col gap-1 text-[13px]">
                       <div className="px-2 py-1 text-[11px] font-medium text-[#059669] bg-[#DCFCE7]/60 rounded flex items-center gap-1.5">

@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { analyzeIssueApi, analyzeDocumentApi, AIAnalysisResponse } from '../services/api';
 
 interface GuidedIntakeModalProps {
@@ -6,7 +6,8 @@ interface GuidedIntakeModalProps {
   initialPrompt?: string;
   selectedCity: string;
   onClose: () => void;
-  onProceedToDrafting: (aiAnalysis: AIAnalysisResponse, rawText: string) => void;
+  onLaunchCase?: (aiAnalysis: AIAnalysisResponse, rawText: string) => void;
+  onProceedToDrafting?: (aiAnalysis: AIAnalysisResponse, rawText: string) => void;
 }
 
 const CATEGORY_TEMPLATES: Record<
@@ -19,6 +20,7 @@ const CATEGORY_TEMPLATES: Record<
     quickPrompts: string[];
     defaultScope: string;
     defaultParty: string;
+    placeholder: string;
   }
 > = {
   rti: {
@@ -33,6 +35,7 @@ const CATEGORY_TEMPLATES: Record<
     ],
     defaultScope: 'Certified copies of all file notesheets, order sheets, progress logs, and correspondence.',
     defaultParty: 'Public Information Officer (PIO) & Head of Department',
+    placeholder: 'e.g. Demand daily progress report, measurement book (MB) entries, and asphalt test reports for road work in my ward...',
   },
   consumer: {
     title: 'Consumer Dispute & Refund Notice',
@@ -46,6 +49,7 @@ const CATEGORY_TEMPLATES: Record<
     ],
     defaultScope: 'Immediate 100% refund of transaction amount with 18% p.a. statutory interest plus compensation for mental agony.',
     defaultParty: 'Managing Director & Head of Customer Grievances',
+    placeholder: 'e.g. Delivered defective laptop with dead motherboard; seller and authorized service center refused replacement...',
   },
   tenancy: {
     title: 'Tenancy & Security Deposit Recovery',
@@ -59,6 +63,7 @@ const CATEGORY_TEMPLATES: Record<
     ],
     defaultScope: 'Immediate refund of complete security deposit of ₹1,40,000 with 12% p.a. interest from the handover date.',
     defaultParty: 'Property Owner / Landlord',
+    placeholder: 'e.g. Vacated apartment with signed clean handover checklist; landlord refusing to return security deposit...',
   },
   employment: {
     title: 'Wage Recovery & Settlement Notice',
@@ -72,6 +77,7 @@ const CATEGORY_TEMPLATES: Record<
     ],
     defaultScope: 'Immediate clearance of all unpaid wages, F&F settlement, and release of statutory employment certificates.',
     defaultParty: 'Managing Director & Head of Human Resources',
+    placeholder: 'e.g. Employer withheld 2 months salary and full & final settlement post-resignation without valid grounds...',
   },
   cybercrime: {
     title: 'Digital Fraud & Banking Chargeback',
@@ -84,6 +90,7 @@ const CATEGORY_TEMPLATES: Record<
     ],
     defaultScope: 'Immediate reversal of unauthorized transaction with zero liability under RBI directives.',
     defaultParty: 'Principal Nodal Officer & Banking Ombudsman',
+    placeholder: 'e.g. Unauthorized debit of ₹50,000 from bank account without OTP; reported to branch within 2 hours...',
   },
 };
 
@@ -92,12 +99,24 @@ export const GuidedIntakeModal: React.FC<GuidedIntakeModalProps> = ({
   initialPrompt = '',
   selectedCity,
   onClose,
+  onLaunchCase,
   onProceedToDrafting,
 }) => {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialCategory || 'rti');
   const [whatHappened, setWhatHappened] = useState<string>(initialPrompt || '');
   
+  // Close on Escape key press
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   // Step 2 details
   const [opposingParty, setOpposingParty] = useState<string>('');
   const [specificNeed, setSpecificNeed] = useState<string>('');
@@ -208,9 +227,29 @@ Location: ${selectedCity}
     }
   };
 
+  const handleOpenWorkspace = () => {
+    if (!aiAnalysis) return;
+    if (onLaunchCase) {
+      onLaunchCase(aiAnalysis, whatHappened);
+    } else if (onProceedToDrafting) {
+      onProceedToDrafting(aiAnalysis, whatHappened);
+    }
+    onClose();
+  };
+
   return (
-    <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-[#CBD5E1] overflow-hidden">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+      className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-in fade-in duration-200 cursor-pointer"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-[#CBD5E1] overflow-hidden cursor-default"
+      >
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#E2E8F0] flex justify-between items-center bg-[#F8FAFC]">
           <div className="flex items-center gap-3">
@@ -309,9 +348,7 @@ Location: ${selectedCity}
                       key={key}
                       onClick={() => {
                         setSelectedCategory(key);
-                        if (!whatHappened) {
-                          setWhatHappened(item.quickPrompts[0] || '');
-                        }
+                        // Do not overwrite user text; light placeholder updates automatically
                       }}
                       className={`p-2.5 rounded-xl border text-left flex items-center gap-2 transition-all cursor-pointer ${
                         selectedCategory === key
@@ -326,7 +363,7 @@ Location: ${selectedCity}
                 </div>
               </div>
 
-              {/* Text Input */}
+              {/* Text Input with Light Placeholder */}
               <div className="flex flex-col gap-1.5">
                 <label className="text-[13px] font-bold text-[#0F172A] flex items-center justify-between">
                   <span>Describe what happened in your own words:</span>
@@ -336,49 +373,9 @@ Location: ${selectedCity}
                   value={whatHappened}
                   onChange={(e) => setWhatHappened(e.target.value)}
                   rows={4}
-                  placeholder="e.g. I bought a refrigerator for ₹32,000 from an online seller on 12th Jan. The cooling stopped within 5 days. Service technician inspected and acknowledged the defect, but the seller refused to process a refund or replacement."
-                  className="w-full p-3.5 rounded-xl border border-[#CBD5E1] focus:border-[#006c4a] focus:ring-2 focus:ring-[#006c4a]/15 text-[14px] text-[#0F172A] outline-none shadow-inner"
+                  placeholder={activeTemplate.placeholder || activeTemplate.quickPrompts[0]}
+                  className="w-full p-3.5 rounded-xl border border-[#CBD5E1] focus:border-[#006c4a] focus:ring-2 focus:ring-[#006c4a]/15 text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:font-normal outline-none shadow-inner"
                 />
-              </div>
-
-              {/* PDF / Document Upload Widget */}
-              <div className="p-4 bg-[#F8FAFC] border border-dashed border-[#CBD5E1] rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-white border border-[#CBD5E1] flex items-center justify-center text-[#006c4a] shadow-xs">
-                    <span className="material-symbols-outlined text-[22px]">upload_file</span>
-                  </div>
-                  <div>
-                    <p className="text-[13px] font-bold text-[#0F172A]">
-                      {uploadedFileName ? `Attached: ${uploadedFileName}` : 'Have a PDF, Bill, or Letter?'}
-                    </p>
-                    <p className="text-[11.5px] text-[#64748B]">
-                      {uploadedFileName
-                        ? 'Document attached. AI will extract parties, dates, and amounts.'
-                        : 'Upload eviction notice, rejection order, invoice, or RTI reply (PDF / Image)'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    onChange={handleFileUpload}
-                    accept=".pdf,.png,.jpg,.jpeg,.txt,.doc,.docx"
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    disabled={isProcessingFile}
-                    className="bg-white hover:bg-[#F1F5F9] text-[#0F172A] border border-[#CBD5E1] font-semibold text-[12px] px-3.5 py-2 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
-                  >
-                    <span className="material-symbols-outlined text-[16px]">
-                      {isProcessingFile ? 'sync' : 'attach_file'}
-                    </span>
-                    <span>{uploadedFileName ? 'Change Document' : 'Upload PDF / Doc'}</span>
-                  </button>
-                </div>
               </div>
 
               {/* Quick Prompt Suggestions */}
@@ -580,10 +577,7 @@ Location: ${selectedCity}
 
             {step === 3 && aiAnalysis && (
               <button
-                onClick={() => {
-                  onProceedToDrafting(aiAnalysis, whatHappened);
-                  onClose();
-                }}
+                onClick={handleOpenWorkspace}
                 className="bg-[#006c4a] hover:bg-[#005137] text-white font-bold text-[14px] px-6 py-2.5 rounded-xl flex items-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.01]"
               >
                 <span>Open Notice Workspace</span>

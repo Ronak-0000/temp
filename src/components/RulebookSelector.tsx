@@ -116,10 +116,10 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
           />
         </h1>
 
-        {/* Single Line Subheading */}
-        <p className="text-[15px] sm:text-[17px] text-[#475569] leading-normal flex flex-wrap items-center justify-center gap-1.5 max-w-3xl">
+        {/* Subheading with Badge Box */}
+        <div className="text-[15px] sm:text-[17px] text-[#475569] leading-normal flex flex-wrap items-center justify-center gap-2 max-w-3xl">
           <span>Generate statutory legal notices and filings for</span>
-          <span className="inline-flex items-center text-[#006c4a] font-bold">
+          <div className="inline-flex items-center justify-center min-h-[38px] px-3.5 py-1 rounded-lg bg-white text-[#006c4a] border border-[#CBD5E1] shadow-xs">
             <RotatingText
               texts={[
                 'Right to Information (RTI)',
@@ -130,11 +130,10 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
               ]}
               rotationInterval={2800}
               staggerDuration={0.02}
-              splitBy="characters"
-              elementLevelClassName="text-[#006c4a] font-bold text-[15px] sm:text-[17px]"
+              elementLevelClassName="text-[#006c4a] font-bold font-headline text-[14.5px] sm:text-[16px]"
             />
-          </span>
-        </p>
+          </div>
+        </div>
 
         {/* Quick Action Badges */}
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -143,23 +142,15 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             className="bg-[#006c4a] hover:bg-[#005137] text-white text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-xs cursor-pointer hover:scale-[1.02]"
           >
             <span className="material-symbols-outlined text-[17px]">add_circle</span>
-            <span>+ New Filing Draft</span>
+            <span>New Filing Draft</span>
           </button>
 
           <button
             onClick={() => onOpenRtiAuditor && onOpenRtiAuditor()}
-            className="bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#006c4a] text-[#0F172A] text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+            className="bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#006c4a] text-[#0F172A] text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer hover:scale-[1.02]"
           >
             <span className="material-symbols-outlined text-[17px] text-[#006c4a]">verified</span>
-            <span>Audit RTI Strength</span>
-          </button>
-
-          <button
-            onClick={() => onOpenGuidedIntake && onOpenGuidedIntake('rti')}
-            className="bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#006c4a] text-[#0F172A] text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-[17px] text-[#006c4a]">upload_file</span>
-            <span>Upload PDF for Analysis</span>
+            <span>Audit RTI Strength & PDFs</span>
           </button>
         </div>
 
