@@ -13,24 +13,28 @@ interface RulebookSelectorProps {
   onSaveAICaseToCloud?: (aiData: AIAnalysisResponse, rawText: string) => Promise<void>;
   onViewAllRulebooks: () => void;
   onAnalyzePrompt: (prompt: string) => void;
+  onOpenGuidedIntake?: (category?: string) => void;
+  onOpenRtiAuditor?: () => void;
 }
 
 const SAMPLE_SCENARIOS = [
-  'Landlord refusing to refund $2,400 security deposit after move-out without explanation',
-  'Police department withholding certified bodycam footage of incident #4992',
-  'E-commerce company delivered defective laptop and denied warranty refund',
-  'Municipal authority refusing road repair project budget expenditure disclosure',
-  'Former employer delaying final settlement and relieving letter for 45 days',
+  'Landlord refusing to refund ₹1,40,000 security deposit after clean handover',
+  'Municipal corporation tender expenditure and quality audit for Ward 150 road work',
+  'E-commerce seller delivered defective laptop and refused refund of ₹64,990',
+  'Employer withholding 2 months salary and ₹1,80,000 F&F settlement after resignation',
+  'Bank refusing chargeback for ₹50,000 unauthorized credit card transaction',
 ];
 
 export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
   rulebooks,
-  selectedCity = 'Bengaluru',
+  selectedCity = 'Delhi (NCR)',
   onSelectRulebook,
   onLaunchAICase,
   onSaveAICaseToCloud,
   onViewAllRulebooks,
   onAnalyzePrompt,
+  onOpenGuidedIntake,
+  onOpenRtiAuditor,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
@@ -43,7 +47,6 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
   const handleAnalyze = async (textToAnalyze?: string) => {
     let text = (textToAnalyze ?? searchQuery).trim();
     if (!text) {
-      // If user clicks analyze on empty query, auto-fill first sample scenario
       text = SAMPLE_SCENARIOS[0];
       setSearchQuery(text);
     }
@@ -66,7 +69,7 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
 
   const handleCopyBrief = () => {
     if (!aiAnalysis) return;
-    const briefText = `CASELOOP LEGAL BRIEF:
+    const briefText = `CASE BRIEF:
 Title: ${aiAnalysis.title}
 Statute: ${aiAnalysis.statute}
 Category: ${aiAnalysis.category}
@@ -76,10 +79,10 @@ Statutory Window: ${aiAnalysis.daysRemaining} days
 EXTRACTED FACTS:
 ${aiAnalysis.facts.map((f) => `• ${f.label}: ${f.value}`).join('\n')}
 
-LEGAL DIAGNOSIS & ROADMAP:
+LEGAL ASSESSMENT:
 ${aiAnalysis.legalDiagnosis}
 
-DEFENSE VULNERABILITIES DETECTED:
+DEFENSE ADVISORY:
 ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identified'}`;
 
     navigator.clipboard.writeText(briefText);
@@ -100,9 +103,9 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
 
   return (
     <div className="w-full flex-grow flex flex-col items-center max-w-[1280px] mx-auto px-4 sm:px-8 md:px-10 py-6 sm:py-8">
-      {/* Hero Intake Section */}
-      <section className="w-full max-w-4xl flex flex-col items-center text-center gap-6 mb-12 mt-2">
-        <h1 className="font-headline text-[36px] sm:text-[46px] font-bold text-[#0F172A] tracking-tight leading-tight">
+      {/* Hero Section */}
+      <section className="w-full max-w-4xl flex flex-col items-center text-center gap-5 mb-10 mt-2">
+        <h1 className="font-headline text-[34px] sm:text-[44px] font-bold text-[#0F172A] tracking-tight leading-tight">
           <FoldText
             text="What issue are you facing?"
             hoverEffect={false}
@@ -113,27 +116,55 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
           />
         </h1>
 
-        <div className="text-[16px] sm:text-[18px] text-[#475569] max-w-2xl leading-relaxed flex flex-wrap items-center justify-center gap-x-2 gap-y-1">
+        {/* Single Line Subheading */}
+        <p className="text-[15px] sm:text-[17px] text-[#475569] leading-normal flex flex-wrap items-center justify-center gap-1.5 max-w-3xl">
           <span>Generate statutory legal notices and filings for</span>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-white text-[#0F172A] border border-[#CBD5E1] shadow-xs">
+          <span className="inline-flex items-center text-[#006c4a] font-bold">
             <RotatingText
               texts={[
-                'Public Records (RTI)',
+                'Right to Information (RTI)',
                 'Consumer Refunds & Deficiencies',
                 'Tenancy & Deposit Disputes',
-                'Wage & Settlement Recovery',
-                'Statutory Appeals & Grievances',
+                'Unpaid Salary & Labor Dues',
+                'Banking Fraud & Chargebacks',
               ]}
-              rotationInterval={2600}
+              rotationInterval={2800}
               staggerDuration={0.02}
               splitBy="characters"
-              elementLevelClassName="text-[#006c4a] font-bold font-headline"
+              elementLevelClassName="text-[#006c4a] font-bold text-[15px] sm:text-[17px]"
             />
           </span>
+        </p>
+
+        {/* Quick Action Badges */}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            onClick={() => onOpenGuidedIntake && onOpenGuidedIntake('consumer')}
+            className="bg-[#006c4a] hover:bg-[#005137] text-white text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-xs cursor-pointer hover:scale-[1.02]"
+          >
+            <span className="material-symbols-outlined text-[17px]">add_circle</span>
+            <span>+ New Filing Draft</span>
+          </button>
+
+          <button
+            onClick={() => onOpenRtiAuditor && onOpenRtiAuditor()}
+            className="bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#006c4a] text-[#0F172A] text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[17px] text-[#006c4a]">verified</span>
+            <span>Audit RTI Strength</span>
+          </button>
+
+          <button
+            onClick={() => onOpenGuidedIntake && onOpenGuidedIntake('rti')}
+            className="bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#006c4a] text-[#0F172A] text-[13px] font-semibold px-4 py-2 rounded-xl flex items-center gap-1.5 transition-all shadow-2xs cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-[17px] text-[#006c4a]">upload_file</span>
+            <span>Upload PDF for Analysis</span>
+          </button>
         </div>
 
-        {/* Search & Intake Bar with Live ReactBits TextType Animation */}
-        <div className="w-full relative group mt-2">
+        {/* Search & Issue Description Bar */}
+        <div className="w-full relative group mt-3">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#64748B] z-20">
             <span className="material-symbols-outlined text-[22px]">search</span>
           </div>
@@ -147,7 +178,6 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAnalyze();
             }}
-            placeholder={isInputFocused ? '' : ''}
             className="w-full pl-12 pr-36 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[15px] sm:text-[16px] text-[#0F172A] shadow-sm transition-all duration-200"
           />
 
@@ -184,7 +214,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             {analyzing ? (
               <>
                 <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
-                <span className="hidden sm:inline">Diagnosing...</span>
+                <span className="hidden sm:inline">Analyzing...</span>
               </>
             ) : (
               <>
@@ -195,7 +225,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
           </button>
         </div>
 
-        {/* Quick Suggestion Chips */}
+        {/* Quick Scenario Buttons */}
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1 text-[12px] text-[#64748B]">
           <span className="font-semibold text-[#475569]">Quick Scenarios:</span>
           {SAMPLE_SCENARIOS.map((prompt, idx) => (
@@ -207,7 +237,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
               }}
               className="bg-white hover:bg-[#F1F5F9] border border-[#E2E8F0] hover:border-[#CBD5E1] text-[#475569] px-3 py-1 rounded-full text-left transition-colors cursor-pointer shadow-2xs"
             >
-              {prompt.length > 38 ? `${prompt.slice(0, 38)}...` : prompt}
+              {prompt.length > 40 ? `${prompt.slice(0, 40)}...` : prompt}
             </button>
           ))}
         </div>
@@ -326,7 +356,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
                 </div>
               </div>
 
-              {/* Column 3: PII & Adversarial Defense */}
+              {/* Column 3: PII & Protections */}
               <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-4 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between text-[#0F172A] font-semibold text-[13px]">
                   <span className="flex items-center gap-1">
@@ -372,7 +402,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
               </div>
             </div>
 
-            {/* Easy Navigation & Action Bar */}
+            {/* Action Bar */}
             <div className="pt-5 flex flex-col sm:flex-row items-center justify-between gap-3">
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
@@ -429,15 +459,15 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
         )}
       </section>
 
-      {/* Choose a Rulebook Catalog Section */}
+      {/* Statutory Filing Templates Catalog */}
       <section className="w-full mb-12">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 gap-4">
           <div>
             <h2 className="font-headline text-[28px] sm:text-[32px] font-bold text-[#0F172A] tracking-tight mb-1">
-              Choose a Rulebook
+              Statutory Filing Templates
             </h2>
             <p className="text-[15px] text-[#64748B]">
-              Select a statutory template framework to start drafting your filing step-by-step.
+              Select a statutory template to assess your rights and draft a legally binding notice.
             </p>
           </div>
 
@@ -445,18 +475,18 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             onClick={onViewAllRulebooks}
             className="flex items-center gap-1.5 text-[#0F172A] hover:text-[#006c4a] font-semibold text-[14px] transition-colors cursor-pointer group"
           >
-            <span>View All Rulebooks</span>
+            <span>View All Templates</span>
             <span className="material-symbols-outlined text-[18px] group-hover:translate-x-0.5 transition-transform">
               arrow_forward
             </span>
           </button>
         </div>
 
-        {/* 2x2 Grid matching standard catalog */}
+        {/* 2x2 Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {/* Active Card 1: RTI */}
+          {/* Card 1: RTI */}
           <div
-            onClick={() => onSelectRulebook('rti')}
+            onClick={() => onOpenGuidedIntake ? onOpenGuidedIntake('rti') : onSelectRulebook('rti')}
             className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col gap-4 hover:border-[#006c4a] hover:shadow-md transition-all duration-200 group cursor-pointer relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
@@ -466,17 +496,17 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
                 </div>
                 <div>
                   <h3 className="font-headline text-[20px] font-bold text-[#0F172A] group-hover:text-[#006c4a] transition-colors">
-                    Right to Information (RTI / Sunshine)
+                    Right to Information (RTI)
                   </h3>
                   <span className="text-[11px] font-bold text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded uppercase tracking-wider">
-                    ACTIVE RULEBOOK
+                    ACTIVE TEMPLATE
                   </span>
                 </div>
               </div>
             </div>
 
             <p className="text-[14px] text-[#475569] leading-relaxed flex-grow">
-              File formal requests to access information held by public authorities. Use this to demand transparency on government actions, delays, or public expenditures.
+              File formal requests to access certified records, file notesheets, tender expenditures, or status reports held by public authorities under RTI Act 2005.
             </p>
 
             <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between">
@@ -491,9 +521,9 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             </div>
           </div>
 
-          {/* Active Card 2: Consumer Disputes */}
+          {/* Card 2: Consumer Disputes */}
           <div
-            onClick={() => onSelectRulebook('consumer')}
+            onClick={() => onOpenGuidedIntake ? onOpenGuidedIntake('consumer') : onSelectRulebook('consumer')}
             className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col gap-4 hover:border-[#006c4a] hover:shadow-md transition-all duration-200 group cursor-pointer relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
@@ -506,14 +536,14 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
                     Consumer Disputes & Refunds
                   </h3>
                   <span className="text-[11px] font-bold text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded uppercase tracking-wider">
-                    ACTIVE RULEBOOK
+                    ACTIVE TEMPLATE
                   </span>
                 </div>
               </div>
             </div>
 
             <p className="text-[14px] text-[#475569] leading-relaxed flex-grow">
-              Draft complaints against sellers or service providers for defective goods, deficient services, or unfair trade practices under statutory consumer protection acts.
+              Demand full refunds, replacements, or damages from sellers, airlines, or service providers for defective goods and service deficiencies under Consumer Protection Act 2019.
             </p>
 
             <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between">
@@ -528,9 +558,9 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             </div>
           </div>
 
-          {/* Active Card 3: Tenancy Protections */}
+          {/* Card 3: Tenancy Notice */}
           <div
-            onClick={() => onSelectRulebook('tenancy')}
+            onClick={() => onOpenGuidedIntake ? onOpenGuidedIntake('tenancy') : onSelectRulebook('tenancy')}
             className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col gap-4 hover:border-[#006c4a] hover:shadow-md transition-all duration-200 group cursor-pointer relative overflow-hidden"
           >
             <div className="flex items-start justify-between">
@@ -543,51 +573,14 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
                     Tenancy & Security Deposit Notice
                   </h3>
                   <span className="text-[11px] font-bold text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded uppercase tracking-wider">
-                    ACTIVE RULEBOOK
+                    ACTIVE TEMPLATE
                   </span>
                 </div>
               </div>
             </div>
 
             <p className="text-[14px] text-[#475569] leading-relaxed flex-grow">
-              Frameworks for addressing unlawful withholding of security deposits, arbitrary rent escalation, and maintenance violations under state tenancy acts.
-            </p>
-
-            <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between">
-              <div className="flex items-center gap-1.5 text-[#64748B] text-[13px]">
-                <span className="material-symbols-outlined text-[16px]">timer</span>
-                <span>Est. 12 mins to draft</span>
-              </div>
-              <button className="bg-[#0F172A] group-hover:bg-[#006c4a] text-white px-4 py-2 rounded-lg text-[13px] font-medium transition-colors flex items-center gap-1.5">
-                <span>Start Filing</span>
-                <span className="material-symbols-outlined text-[16px]">arrow_right_alt</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Active Card 4: Wage & Labor Recovery */}
-          <div
-            onClick={() => onSelectRulebook('employment')}
-            className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col gap-4 hover:border-[#006c4a] hover:shadow-md transition-all duration-200 group cursor-pointer relative overflow-hidden"
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-lg bg-[#0F172A]/5 flex items-center justify-center border border-[#0F172A]/10 text-[#0F172A] group-hover:bg-[#006c4a] group-hover:text-white transition-colors">
-                  <span className="material-symbols-outlined text-[24px]">payments</span>
-                </div>
-                <div>
-                  <h3 className="font-headline text-[20px] font-bold text-[#0F172A] group-hover:text-[#006c4a] transition-colors">
-                    Wage Recovery & Labor Redressal
-                  </h3>
-                  <span className="text-[11px] font-bold text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded uppercase tracking-wider">
-                    ACTIVE RULEBOOK
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <p className="text-[14px] text-[#475569] leading-relaxed flex-grow">
-              Demand immediate disbursement of unpaid salary, gratuity, notice pay, and statutory employment records under Payment of Wages regulations.
+              Statutory pre-litigation notices for landlords unlawfully withholding rental deposits, arbitrary deductions, or illegal eviction notices under Tenancy Acts.
             </p>
 
             <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between">
@@ -601,8 +594,46 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
               </button>
             </div>
           </div>
+
+          {/* Card 4: Wage Recovery */}
+          <div
+            onClick={() => onOpenGuidedIntake ? onOpenGuidedIntake('employment') : onSelectRulebook('employment')}
+            className="bg-white border border-[#CBD5E1] rounded-xl p-6 flex flex-col gap-4 hover:border-[#006c4a] hover:shadow-md transition-all duration-200 group cursor-pointer relative overflow-hidden"
+          >
+            <div className="flex items-start justify-between">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-lg bg-[#0F172A]/5 flex items-center justify-center border border-[#0F172A]/10 text-[#0F172A] group-hover:bg-[#006c4a] group-hover:text-white transition-colors">
+                  <span className="material-symbols-outlined text-[24px]">payments</span>
+                </div>
+                <div>
+                  <h3 className="font-headline text-[20px] font-bold text-[#0F172A] group-hover:text-[#006c4a] transition-colors">
+                    Wage Recovery & Labor Settlement
+                  </h3>
+                  <span className="text-[11px] font-bold text-[#006c4a] bg-[#DCFCE7] px-2 py-0.5 rounded uppercase tracking-wider">
+                    ACTIVE TEMPLATE
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[14px] text-[#475569] leading-relaxed flex-grow">
+              Formal demand notices for unpaid salary, withheld full & final settlement (F&F), gratuity, and relieving certificates under Payment of Wages and Labor laws.
+            </p>
+
+            <div className="pt-4 border-t border-[#E2E8F0] flex items-center justify-between">
+              <div className="flex items-center gap-1.5 text-[#64748B] text-[13px]">
+                <span className="material-symbols-outlined text-[16px]">timer</span>
+                <span>Est. 18 mins to draft</span>
+              </div>
+              <button className="bg-[#0F172A] group-hover:bg-[#006c4a] text-white px-4 py-2 rounded-lg text-[13px] font-medium transition-colors flex items-center gap-1.5">
+                <span>Start Filing</span>
+                <span className="material-symbols-outlined text-[16px]">arrow_right_alt</span>
+              </button>
+            </div>
+          </div>
         </div>
       </section>
     </div>
   );
 };
+

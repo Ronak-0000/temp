@@ -108,6 +108,46 @@ export async function stressTestApi(
   return response.json();
 }
 
+export interface RtiAuditChecklistItem {
+  item: string;
+  rule: string;
+  status: 'pass' | 'warning' | 'fail';
+  finding: string;
+  statutoryFix: string;
+}
+
+export interface RtiAuditResponse {
+  score: number;
+  grade: string;
+  verdictSummary: string;
+  checklist: RtiAuditChecklistItem[];
+  vulnerabilities: string[];
+  exemptionsRiskAnalysis: string;
+  optimizedRtiDraft: string;
+  estimatedSuccessRate: number;
+}
+
+export async function analyzeDocumentApi(params: {
+  fileBase64?: string;
+  mimeType?: string;
+  fileName?: string;
+  textContent?: string;
+  jurisdiction?: string;
+}): Promise<AIAnalysisResponse> {
+  const response = await fetch('/api/analyze-document', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to analyze document (${response.status})`);
+  }
+
+  return response.json();
+}
+
 export async function interpretResponseApi(
   departmentStatement: string,
   caseContext?: string
@@ -125,3 +165,24 @@ export async function interpretResponseApi(
 
   return response.json();
 }
+
+export async function auditRtiApi(
+  rtiText: string,
+  jurisdiction: string = 'Delhi (NCR)'
+): Promise<RtiAuditResponse> {
+  const response = await fetch('/api/audit-rti', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rtiText, jurisdiction }),
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to audit RTI (${response.status})`);
+  }
+
+  return response.json();
+}
+
+
+

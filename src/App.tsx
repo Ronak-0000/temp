@@ -10,6 +10,8 @@ import { RevisionHistoryModal } from './components/RevisionHistoryModal';
 import { ShareModal } from './components/ShareModal';
 import { PDFExportModal } from './components/PDFExportModal';
 import { LegalInfoModal } from './components/LegalInfoModal';
+import { GuidedIntakeModal } from './components/GuidedIntakeModal';
+import { RtiAuditorModal } from './components/RtiAuditorModal';
 import { INITIAL_CASES, INITIAL_RULEBOOKS } from './data/mockData';
 import { LegalCase, Rulebook, ExtractedFact } from './types';
 import { AIAnalysisResponse } from './services/api';
@@ -26,13 +28,16 @@ export default function App() {
   const [cases, setCases] = useState<LegalCase[]>(INITIAL_CASES);
   const [selectedCaseId, setSelectedCaseId] = useState<string>(INITIAL_CASES[0].id);
   const [rulebooks] = useState<Rulebook[]>(INITIAL_RULEBOOKS);
-  const [selectedCity, setSelectedCity] = useState<string>('Bengaluru');
+  const [selectedCity, setSelectedCity] = useState<string>('Delhi (NCR)');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modals state
   const [showRulebooksModal, setShowRulebooksModal] = useState(false);
   const [showAppealTracker, setShowAppealTracker] = useState(false);
   const [showRevisionHistory, setShowRevisionHistory] = useState(false);
+  const [showGuidedIntake, setShowGuidedIntake] = useState(false);
+  const [guidedIntakeCategory, setGuidedIntakeCategory] = useState<string | undefined>(undefined);
+  const [showRtiAuditor, setShowRtiAuditor] = useState(false);
   const [caseToShare, setCaseToShare] = useState<LegalCase | null>(null);
   const [caseToPDF, setCaseToPDF] = useState<LegalCase | null>(null);
   const [legalModalType, setLegalModalType] = useState<
@@ -101,7 +106,7 @@ export default function App() {
       masked: true,
     }));
 
-    const todayStr = new Intl.DateTimeFormat('en-US', {
+    const todayStr = new Intl.DateTimeFormat('en-IN', {
       month: 'long',
       day: 'numeric',
       year: 'numeric',
@@ -114,7 +119,7 @@ export default function App() {
       category: aiData.category,
       rulebookId: aiData.rulebookId,
       status: 'drafting',
-      statusBadge: 'AI Diagnosed',
+      statusBadge: 'Assessed',
       statusType: 'success',
       deadlineText: `Reply required in ${aiData.daysRemaining} days`,
       filedDate: todayStr,
@@ -161,6 +166,62 @@ export default function App() {
     setCurrentView('workspace');
   };
 
+  const handleLaunchCustomDraft = (draftText: string, caseTitle: string) => {
+    const newCaseId = `case-${Date.now()}`;
+    const todayStr = new Intl.DateTimeFormat('en-IN', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+    }).format(new Date());
+
+    const newCase: LegalCase = {
+      id: newCaseId,
+      caseNumber: `#CL-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+      title: caseTitle || 'Right to Information Notice',
+      category: 'Public Records (RTI)',
+      rulebookId: 'rti',
+      status: 'drafting',
+      statusBadge: 'RTI Audited',
+      statusType: 'success',
+      deadlineText: 'Reply required in 30 days',
+      filedDate: todayStr,
+      description: draftText,
+      rawIntakeText: draftText,
+      redactedText: draftText,
+      piiItems: [],
+      facts: [{ id: `fact-1`, label: 'RTI Scope', value: 'Statutory inspection & certified records request.' }],
+      officer: {
+        name: 'Public Information Officer (PIO)',
+        title: 'Designated CPIO / PIO',
+        department: 'Public Authority Division',
+        avatar: 'PIO',
+        jurisdiction: selectedCity,
+        email: 'rti.cell@nic.in',
+      },
+      requestScope: 'Certified copies under Section 6(1) and Section 2(j) of RTI Act 2005.',
+      dateRange: 'Relevant Financial Year',
+      statute: 'Right to Information Act 2005 § 6(1)',
+      score: 95,
+      hasHardshipClause: false,
+      autoRedactEnabled: true,
+      autoEscalateEnabled: true,
+      daysRemaining: 30,
+      revisionCount: 1,
+      lastEdited: 'Just now',
+    };
+
+    setCases((prev) => [newCase, ...prev]);
+    setSelectedCaseId(newCaseId);
+
+    if (user) {
+      saveUserCaseToFirestore(user.uid, newCase)
+        .then(() => showToast('RTI Filing saved to Firebase Firestore'))
+        .catch((err) => console.error('Cloud save error:', err));
+    }
+
+    setCurrentView('workspace');
+  };
+
   const handleSaveAICaseToCloud = async (aiData: AIAnalysisResponse, rawText: string) => {
     const newCaseId = `case-${Date.now()}`;
     const formattedFacts: ExtractedFact[] = aiData.facts.map((f, idx) => ({
@@ -176,7 +237,7 @@ export default function App() {
       masked: true,
     }));
 
-    const todayStr = new Intl.DateTimeFormat('en-US', {
+    const todayStr = new Intl.DateTimeFormat('en-IN', {
       month: 'long',
       day: 'numeric',
       year: 'numeric',
@@ -189,7 +250,7 @@ export default function App() {
       category: aiData.category,
       rulebookId: aiData.rulebookId,
       status: 'drafting',
-      statusBadge: 'AI Diagnosed',
+      statusBadge: 'Assessed',
       statusType: 'success',
       deadlineText: `Reply required in ${aiData.daysRemaining} days`,
       filedDate: todayStr,
@@ -230,46 +291,46 @@ export default function App() {
 
   const handleSelectRulebook = (rulebookId: string, initialPrompt?: string) => {
     let title = 'New Filing Draft';
-    let category = 'Public Records Request';
-    let scope = 'Body worn camera footage and written incident reports.';
-    let statute = 'Sunshine Law § 119.07';
+    let category = 'Public Records (RTI)';
+    let scope = 'Certified copies of files, tender details, and official note sheets.';
+    let statute = 'Right to Information Act 2005 § 6(1)';
 
     if (rulebookId === 'consumer') {
       title = 'Consumer Dispute - Defective Product & Deficient Service';
       category = 'Consumer Disputes';
-      scope = 'Formal 15-day statutory demand for complete refund/replacement and consequential damages.';
+      scope = 'Formal 15-day statutory notice for full refund and compensation.';
       statute = 'Consumer Protection Act 2019 § 35';
     } else if (rulebookId === 'tenancy') {
       title = 'Tenancy Dispute - Security Deposit Recovery';
-      category = 'Tenant Protections';
-      scope = 'Statutory notice demanding immediate return of withheld security deposit with applicable interest.';
-      statute = 'Residential Tenancy & Rent Protection Act';
+      category = 'Tenancy Protections';
+      scope = 'Statutory notice demanding immediate return of withheld security deposit with interest.';
+      statute = 'State Tenancy & Rent Control Act';
     } else if (rulebookId === 'employment') {
       title = 'Wage Recovery & Final Settlement Demand';
-      category = 'Corporate & Labor Law';
-      scope = 'Demand for immediate release of unpaid compensation and experience certification.';
-      statute = 'Payment of Wages Act § 15';
+      category = 'Labor & Employment Law';
+      scope = 'Demand for immediate release of unpaid salary, F&F settlement, and relieving certificate.';
+      statute = 'Payment of Wages Act 1936 § 15';
     }
 
     const newCaseId = `case-${Date.now()}`;
     const newCase: LegalCase = {
       ...currentCase,
       id: newCaseId,
-      caseNumber: `#CL-2024-${Math.floor(1000 + Math.random() * 9000)}`,
+      caseNumber: `#CL-2025-${Math.floor(1000 + Math.random() * 9000)}`,
       title: initialPrompt ? `Case: ${initialPrompt.slice(0, 45)}...` : title,
       category,
       rulebookId,
       requestScope: initialPrompt ? initialPrompt : scope,
       statute,
-      filedDate: 'October 24, 2024',
+      filedDate: 'Current Filing',
       status: 'drafting',
       statusBadge: 'In Progress',
       statusType: 'warning',
-      score: 84,
+      score: 85,
       hasHardshipClause: false,
       autoRedactEnabled: true,
       autoEscalateEnabled: false,
-      daysRemaining: 18,
+      daysRemaining: 30,
       lastEdited: 'Just now',
     };
 
@@ -278,7 +339,7 @@ export default function App() {
 
     if (user) {
       saveUserCaseToFirestore(user.uid, newCase).catch((err) =>
-        console.error('Error saving rulebook case to cloud:', err)
+        console.error('Error saving template case to cloud:', err)
       );
     }
 
@@ -318,7 +379,12 @@ export default function App() {
   };
 
   const handleNewFiling = () => {
-    setCurrentView('home');
+    setShowGuidedIntake(true);
+  };
+
+  const handleOpenGuidedIntakeWithCategory = (category?: string) => {
+    setGuidedIntakeCategory(category);
+    setShowGuidedIntake(true);
   };
 
   const handleDownloadPDF = (legalCase: LegalCase) => {
@@ -366,6 +432,8 @@ export default function App() {
             onSaveAICaseToCloud={handleSaveAICaseToCloud}
             onViewAllRulebooks={() => setShowRulebooksModal(true)}
             onAnalyzePrompt={() => {}}
+            onOpenGuidedIntake={handleOpenGuidedIntakeWithCategory}
+            onOpenRtiAuditor={() => setShowRtiAuditor(true)}
           />
         )}
 
@@ -404,6 +472,26 @@ export default function App() {
       />
 
       {/* Modals */}
+      {showGuidedIntake && (
+        <GuidedIntakeModal
+          initialCategory={guidedIntakeCategory}
+          selectedCity={selectedCity}
+          onClose={() => {
+            setShowGuidedIntake(false);
+            setGuidedIntakeCategory(undefined);
+          }}
+          onLaunchCase={handleLaunchAICase}
+        />
+      )}
+
+      {showRtiAuditor && (
+        <RtiAuditorModal
+          selectedCity={selectedCity}
+          onClose={() => setShowRtiAuditor(false)}
+          onLaunchRtiCase={handleLaunchCustomDraft}
+        />
+      )}
+
       {showRulebooksModal && (
         <RulebooksModal
           rulebooks={rulebooks}
@@ -446,3 +534,4 @@ export default function App() {
     </div>
   );
 }
+

@@ -34,11 +34,11 @@ export const RulebooksModal: React.FC<RulebooksModalProps> = ({
             <div className="flex items-center gap-2">
               <span className="material-symbols-outlined text-[#006c4a] text-[24px]">gavel</span>
               <h2 className="font-headline font-bold text-[20px] text-[#0F172A]">
-                CaseLoop Rulebook Catalog
+                CaseLoop Statutory Templates Catalog
               </h2>
             </div>
             <p className="text-[13px] text-[#64748B] mt-0.5">
-              Statutory legal templates, auto-redaction rules, and filing pipelines
+              Standard legal templates, auto-redaction protections, and filing pathways
             </p>
           </div>
           <button
@@ -60,7 +60,7 @@ export const RulebooksModal: React.FC<RulebooksModalProps> = ({
                   : 'bg-[#F1F5F9] text-[#475569] hover:bg-[#E2E8F0]'
               }`}
             >
-              All Frameworks ({rulebooks.length})
+              All Templates ({rulebooks.length})
             </button>
             <button
               onClick={() => setActiveTab('active')}
@@ -93,7 +93,7 @@ export const RulebooksModal: React.FC<RulebooksModalProps> = ({
           />
         </div>
 
-        {/* Rulebooks List */}
+        {/* Templates List */}
         <div className="p-6 overflow-y-auto flex flex-col gap-4 flex-grow">
           {filtered.map((rb) => {
             const isActive = rb.status === 'active';
@@ -153,13 +153,13 @@ export const RulebooksModal: React.FC<RulebooksModalProps> = ({
                       }}
                       className="bg-[#0F172A] hover:bg-[#1E293B] text-white px-3.5 py-1.5 rounded-lg font-medium transition-colors flex items-center gap-1 cursor-pointer"
                     >
-                      <span>Draft with this Rulebook</span>
+                      <span>Draft with this Template</span>
                       <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
                     </button>
                   ) : (
                     <span className="text-[#94A3B8] font-medium flex items-center gap-1">
                       <span className="material-symbols-outlined text-[14px]">lock</span>
-                      Pipeline in validation
+                      Template in validation
                     </span>
                   )}
                 </div>

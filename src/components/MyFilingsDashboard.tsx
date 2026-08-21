@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { LegalCase } from '../types';
-import { TextType } from './animations/TextType';
 import { useAuth } from '../context/AuthContext';
 
 interface MyFilingsDashboardProps {
@@ -68,25 +67,19 @@ export const MyFilingsDashboard: React.FC<MyFilingsDashboardProps> = ({
             ) : (
               <button
                 onClick={() => signIn()}
-                className="text-[12px] text-[#006c4a] font-semibold hover:underline cursor-pointer flex items-center gap-1"
+                className="group inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#0F172A] text-[12px] font-semibold transition-all duration-150 cursor-pointer border border-slate-200"
               >
-                <span className="material-symbols-outlined text-[14px]">login</span>
+                <span className="material-symbols-outlined text-[15px] text-[#006c4a]">account_circle</span>
                 <span>Sign in to save filings across devices</span>
+                <span className="material-symbols-outlined text-[14px] text-slate-400 group-hover:translate-x-0.5 transition-transform">chevron_right</span>
               </button>
             )}
           </div>
           <h1 className="font-headline text-[28px] sm:text-[36px] font-bold text-[#0F172A] tracking-tight">
             My Filings
           </h1>
-          <p className="text-[14.5px] text-[#64748B] mt-1 min-h-[22px]">
-            <TextType
-              text="Your saved legal notices, deadlines, and letters."
-              typingSpeed={20}
-              startDelay={150}
-              showCursor={true}
-              cursor="▍"
-              cursorClassName="text-[#006c4a]"
-            />
+          <p className="text-[14.5px] text-[#64748B] mt-1">
+            Your saved legal notices, deadlines, and letters.
           </p>
         </div>
 

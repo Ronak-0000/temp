@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { AuthModal } from './AuthModal';
 
@@ -12,15 +12,18 @@ interface HeaderProps {
 }
 
 export const CITIES = [
+  'Delhi (NCR)',
   'Bengaluru',
-  'Springfield',
-  'New York',
-  'San Francisco',
-  'Chicago',
   'Mumbai',
-  'Delhi',
-  'London',
+  'Chennai',
+  'Hyderabad',
+  'Kolkata',
+  'Pune',
+  'Ahmedabad',
+  'Jaipur',
+  'Chandigarh',
 ];
+
 
 export const Header: React.FC<HeaderProps> = ({
   currentView,
@@ -36,6 +39,41 @@ export const Header: React.FC<HeaderProps> = ({
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [authWorking, setAuthWorking] = useState(false);
+
+  const cityMenuRef = useRef<HTMLDivElement>(null);
+  const notificationMenuRef = useRef<HTMLDivElement>(null);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  // Close dropdowns on outside click or Escape key
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (cityMenuRef.current && !cityMenuRef.current.contains(target)) {
+        setShowCityMenu(false);
+      }
+      if (notificationMenuRef.current && !notificationMenuRef.current.contains(target)) {
+        setShowNotificationMenu(false);
+      }
+      if (profileMenuRef.current && !profileMenuRef.current.contains(target)) {
+        setShowProfileMenu(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowCityMenu(false);
+        setShowNotificationMenu(false);
+        setShowProfileMenu(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
 
   const handleSignOut = async () => {
     setAuthWorking(true);
@@ -67,7 +105,7 @@ export const Header: React.FC<HeaderProps> = ({
 
             <div className="hidden md:flex items-center gap-2">
               {/* City Selector Pill */}
-              <div className="relative">
+              <div ref={cityMenuRef} className="relative">
                 <button
                   onClick={() => setShowCityMenu(!showCityMenu)}
                   className="flex items-center gap-1.5 px-2.5 py-1 bg-[#F1F5F9] hover:bg-[#E2E8F0] text-[#475569] hover:text-[#0F172A] rounded-full border border-[#CBD5E1] text-[12px] font-medium transition-colors cursor-pointer"
@@ -153,7 +191,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Trailing Actions & Profile */}
           <div className="flex items-center gap-3">
             {/* Notifications */}
-            <div className="relative">
+            <div ref={notificationMenuRef} className="relative">
               <button
                 onClick={() => setShowNotificationMenu(!showNotificationMenu)}
                 className="text-[#64748B] hover:text-[#0F172A] flex items-center justify-center w-9 h-9 rounded-full bg-[#F1F5F9] hover:bg-[#E2E8F0] border border-[#CBD5E1] transition-colors relative cursor-pointer"
@@ -195,7 +233,7 @@ export const Header: React.FC<HeaderProps> = ({
             {loading ? (
               <div className="w-8 h-8 rounded-full bg-slate-200 animate-pulse"></div>
             ) : user ? (
-              <div className="relative">
+              <div ref={profileMenuRef} className="relative">
                 <button
                   onClick={() => setShowProfileMenu(!showProfileMenu)}
                   className="flex items-center gap-2 px-2 py-1 rounded-full border border-[#CBD5E1] hover:border-[#94A3B8] bg-white transition-all cursor-pointer shadow-xs"
@@ -279,10 +317,13 @@ export const Header: React.FC<HeaderProps> = ({
             ) : (
               <button
                 onClick={() => setShowAuthModal(true)}
-                className="bg-[#0F172A] hover:bg-[#1E293B] text-white text-[12.5px] font-semibold px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                className="group relative inline-flex items-center gap-2 px-4 py-2 rounded-xl text-[13px] font-semibold text-white bg-[#0F172A] hover:bg-[#1E293B] active:scale-[0.98] border border-slate-700/60 shadow-sm hover:shadow transition-all duration-200 cursor-pointer overflow-hidden"
               >
-                <span className="material-symbols-outlined text-[16px] text-[#006c4a]">lock</span>
+                <div className="w-1.5 h-1.5 rounded-full bg-[#10B981] group-hover:scale-125 transition-transform duration-200"></div>
                 <span>Sign In</span>
+                <span className="material-symbols-outlined text-[16px] text-slate-400 group-hover:translate-x-0.5 group-hover:text-white transition-all duration-200">
+                  arrow_forward
+                </span>
               </button>
             )}
           </div>

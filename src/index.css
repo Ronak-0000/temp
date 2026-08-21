@@ -53,21 +53,32 @@
 
 /* Print styling for legal filings */
 @media print {
+  html, body {
+    background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  
   body * {
     visibility: hidden;
   }
+
   #legal-document-print-area,
   #legal-document-print-area * {
     visibility: visible;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+
   #legal-document-print-area {
     position: absolute;
     left: 0;
     top: 0;
     width: 100%;
     margin: 0;
-    padding: 20mm;
+    padding: 15mm 20mm;
     box-shadow: none !important;
     border: none !important;
+    background: #ffffff !important;
   }
 }

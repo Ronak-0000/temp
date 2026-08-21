@@ -4,6 +4,8 @@ import {
   generateLegalDraft,
   stressTestFiling,
   interpretAgencyResponse,
+  analyzeUploadedDocument,
+  auditRtiApplication,
 } from './gemini';
 
 export const apiRouter = Router();
@@ -27,11 +29,51 @@ apiRouter.post('/analyze-issue', async (req: Request, res: Response) => {
       return;
     }
 
-    const result = await analyzeCitizenGrievance(issueText, jurisdiction || 'Bengaluru');
+    const result = await analyzeCitizenGrievance(issueText, jurisdiction || 'Delhi (NCR)');
     res.json(result);
   } catch (error: any) {
     console.error('API /analyze-issue error:', error);
     res.status(500).json({ error: error?.message || 'Failed to analyze issue' });
+  }
+});
+
+// Analyze uploaded PDF / Document / Evidence
+apiRouter.post('/analyze-document', async (req: Request, res: Response) => {
+  try {
+    const { fileBase64, mimeType, fileName, textContent, jurisdiction } = req.body;
+    if (!fileBase64 && !textContent) {
+      res.status(400).json({ error: 'fileBase64 or textContent is required' });
+      return;
+    }
+
+    const result = await analyzeUploadedDocument({
+      fileBase64,
+      mimeType,
+      fileName,
+      textContent,
+      jurisdiction: jurisdiction || 'Delhi (NCR)',
+    });
+    res.json(result);
+  } catch (error: any) {
+    console.error('API /analyze-document error:', error);
+    res.status(500).json({ error: error?.message || 'Failed to analyze uploaded document' });
+  }
+});
+
+// Audit RTI Application for strength and statutory compliance
+apiRouter.post('/audit-rti', async (req: Request, res: Response) => {
+  try {
+    const { rtiText, jurisdiction } = req.body;
+    if (!rtiText || typeof rtiText !== 'string') {
+      res.status(400).json({ error: 'rtiText is required' });
+      return;
+    }
+
+    const result = await auditRtiApplication(rtiText, jurisdiction || 'Delhi (NCR)');
+    res.json(result);
+  } catch (error: any) {
+    console.error('API /audit-rti error:', error);
+    res.status(500).json({ error: error?.message || 'Failed to audit RTI application' });
   }
 });
 
@@ -85,3 +127,4 @@ apiRouter.post('/interpret-response', async (req: Request, res: Response) => {
     res.status(500).json({ error: error?.message || 'Failed to interpret response' });
   }
 });
+
