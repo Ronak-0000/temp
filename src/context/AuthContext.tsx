@@ -1,9 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { User, onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import {
   auth,
   signInWithGoogle,
-  signInAsCitizen,
+  signInWithEmail,
+  signUpWithEmail,
   logOut,
   testConnection,
 } from '../firebase';
@@ -13,21 +14,18 @@ export interface AppUser {
   email: string | null;
   displayName: string | null;
   photoURL: string | null;
-  isAnonymous?: boolean;
-  isCustomSession?: boolean;
 }
 
 interface AuthContextType {
   user: AppUser | null;
   loading: boolean;
   signIn: () => Promise<AppUser>;
-  signInAsGuest: (name?: string, email?: string) => Promise<AppUser>;
+  signInEmail: (email: string, pass: string) => Promise<AppUser>;
+  signUpEmail: (email: string, pass: string, name?: string) => Promise<AppUser>;
   signOut: () => Promise<void>;
   authError: string | null;
   clearAuthError: () => void;
 }
-
-const LOCAL_USER_STORAGE_KEY = 'caseloop_citizen_user';
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
@@ -35,7 +33,10 @@ const AuthContext = createContext<AuthContextType>({
   signIn: async () => {
     throw new Error('AuthContext not initialized');
   },
-  signInAsGuest: async () => {
+  signInEmail: async () => {
+    throw new Error('AuthContext not initialized');
+  },
+  signUpEmail: async () => {
     throw new Error('AuthContext not initialized');
   },
   signOut: async () => {},
@@ -49,41 +50,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    // Test Firebase connection
     testConnection().catch(() => {});
-
-    // First, check if there's a stored session
-    try {
-      const stored = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed?.uid) {
-          setUser(parsed);
-        }
-      }
-    } catch (e) {
-      console.warn('Could not read local user storage', e);
-    }
 
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
         const appUser: AppUser = {
           uid: firebaseUser.uid,
           email: firebaseUser.email,
-          displayName: firebaseUser.displayName || 'Citizen Requester',
+          displayName: firebaseUser.displayName || firebaseUser.email?.split('@')[0] || 'Citizen',
           photoURL: firebaseUser.photoURL,
-          isAnonymous: firebaseUser.isAnonymous,
         };
         setUser(appUser);
-        try {
-          localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(appUser));
-        } catch (e) {}
       } else {
-        // If not logged in via Firebase auth, keep local session if present or set null
-        const stored = localStorage.getItem(LOCAL_USER_STORAGE_KEY);
-        if (!stored) {
-          setUser(null);
-        }
+        setUser(null);
       }
       setLoading(false);
     });
@@ -91,34 +70,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => unsubscribe();
   }, []);
 
-  const handleSignIn = async (): Promise<AppUser> => {
+  const handleSignInGoogle = async (): Promise<AppUser> => {
     setAuthError(null);
     try {
       const loggedUser = await signInWithGoogle();
       const appUser: AppUser = {
         uid: loggedUser.uid,
         email: loggedUser.email,
-        displayName: loggedUser.displayName || 'Citizen Requester',
+        displayName: loggedUser.displayName || 'Citizen',
         photoURL: loggedUser.photoURL,
       };
       setUser(appUser);
-      localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(appUser));
       return appUser;
     } catch (err: any) {
       console.error('Google sign-in error:', err);
-      let message = 'Google Sign-In encountered an issue.';
+      let message = 'Google sign-in could not be completed.';
 
-      // Check specifically for Render domain whitelist or popup issues
       if (err?.code === 'auth/unauthorized-domain') {
         message =
-          'Domain not yet authorized in Firebase Console. An instant Citizen Session has been activated for you so you can continue immediately.';
-        // Auto fallback so user is NEVER blocked on Render
-        return handleSignInAsGuest('Citizen Requester', 'citizen@caseloop.app');
+          'This domain is not yet authorized for Google Sign-In in Firebase. Please use Email Login below, or add this domain in Firebase Console > Authentication > Settings > Authorized Domains.';
       } else if (err?.code === 'auth/popup-blocked') {
-        message = 'Popup was blocked by your browser. Using 1-Click Instant Citizen Session.';
-        return handleSignInAsGuest('Citizen Requester', 'citizen@caseloop.app');
+        message = 'Google sign-in popup was blocked by your browser. Please allow popups or use Email Login.';
       } else if (err?.code === 'auth/cancelled-popup-request' || err?.code === 'auth/popup-closed-by-user') {
-        message = 'Sign-in popup was closed.';
+        message = 'The Google sign-in window was closed before completing.';
       } else if (err?.message) {
         message = err.message;
       }
@@ -127,42 +101,57 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const handleSignInAsGuest = async (
-    name: string = 'Citizen Requester',
-    email: string = 'citizen@caseloop.app'
-  ): Promise<AppUser> => {
+  const handleSignInEmail = async (email: string, pass: string): Promise<AppUser> => {
     setAuthError(null);
     try {
-      try {
-        const guestUser = await signInAsCitizen(name, email);
-        const appUser: AppUser = {
-          uid: guestUser.uid,
-          email: guestUser.email || email,
-          displayName: guestUser.displayName || name,
-          photoURL: guestUser.photoURL,
-          isAnonymous: true,
-        };
-        setUser(appUser);
-        localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(appUser));
-        return appUser;
-      } catch (fbErr) {
-        console.warn('Firebase anonymous sign in fallback to local session:', fbErr);
-        // Resilient fallback for Render or environments where anonymous auth is restricted
-        const localUid = `citizen-${Math.random().toString(36).substring(2, 10)}`;
-        const localUser: AppUser = {
-          uid: localUid,
-          email: email,
-          displayName: name,
-          photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          isCustomSession: true,
-        };
-        setUser(localUser);
-        localStorage.setItem(LOCAL_USER_STORAGE_KEY, JSON.stringify(localUser));
-        return localUser;
-      }
+      const loggedUser = await signInWithEmail(email, pass);
+      const appUser: AppUser = {
+        uid: loggedUser.uid,
+        email: loggedUser.email,
+        displayName: loggedUser.displayName || email.split('@')[0],
+        photoURL: loggedUser.photoURL,
+      };
+      setUser(appUser);
+      return appUser;
     } catch (err: any) {
-      console.error('Guest sign-in error:', err);
-      const message = err?.message || 'Failed to initialize citizen session.';
+      console.error('Email sign-in error:', err);
+      let message = 'Could not sign in with this email and password.';
+      if (err?.code === 'auth/user-not-found' || err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+        message = 'Invalid email or password. If you do not have an account yet, click "Create Account".';
+      } else if (err?.code === 'auth/invalid-email') {
+        message = 'Please enter a valid email address.';
+      } else if (err?.message) {
+        message = err.message;
+      }
+      setAuthError(message);
+      throw new Error(message);
+    }
+  };
+
+  const handleSignUpEmail = async (email: string, pass: string, name?: string): Promise<AppUser> => {
+    setAuthError(null);
+    try {
+      const loggedUser = await signUpWithEmail(email, pass, name);
+      const appUser: AppUser = {
+        uid: loggedUser.uid,
+        email: loggedUser.email,
+        displayName: name || email.split('@')[0],
+        photoURL: loggedUser.photoURL,
+      };
+      setUser(appUser);
+      return appUser;
+    } catch (err: any) {
+      console.error('Email sign-up error:', err);
+      let message = 'Could not create account.';
+      if (err?.code === 'auth/email-already-in-use') {
+        message = 'An account with this email already exists. Please sign in instead.';
+      } else if (err?.code === 'auth/weak-password') {
+        message = 'Password should be at least 6 characters.';
+      } else if (err?.code === 'auth/invalid-email') {
+        message = 'Please enter a valid email address.';
+      } else if (err?.message) {
+        message = err.message;
+      }
       setAuthError(message);
       throw new Error(message);
     }
@@ -171,8 +160,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const handleSignOut = async () => {
     setAuthError(null);
     try {
-      localStorage.removeItem(LOCAL_USER_STORAGE_KEY);
-      await logOut().catch(() => {});
+      await logOut();
       setUser(null);
     } catch (err: any) {
       console.error('Sign-out failed:', err);
@@ -185,8 +173,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         loading,
-        signIn: handleSignIn,
-        signInAsGuest: handleSignInAsGuest,
+        signIn: handleSignInGoogle,
+        signInEmail: handleSignInEmail,
+        signUpEmail: handleSignUpEmail,
         signOut: handleSignOut,
         authError,
         clearAuthError: () => setAuthError(null),

@@ -103,12 +103,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </div>
                 )}
               </div>
-
-              {/* Cloud Real-Time Status Pill */}
-              <div className="flex items-center gap-1.5 px-2.5 py-1 bg-[#059669]/10 rounded-full border border-[#059669]/25 text-[11.5px] font-medium text-[#059669]">
-                <span className="w-2 h-2 rounded-full bg-[#059669] animate-pulse"></span>
-                <span>{user ? 'Cloud Synced (Firebase)' : 'Local Mode'}</span>
-              </div>
             </div>
           </div>
 

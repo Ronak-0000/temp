@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Rulebook } from '../types';
 import { FoldText } from './animations/FoldText';
 import { RotatingText } from './animations/RotatingText';
+import { TextType } from './animations/TextType';
 import { analyzeIssueApi, AIAnalysisResponse } from '../services/api';
 
 interface RulebookSelectorProps {
@@ -32,26 +33,18 @@ export const RulebookSelector: React.FC<RulebookSelectorProps> = ({
   onAnalyzePrompt,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
+  const [isInputFocused, setIsInputFocused] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [aiAnalysis, setAiAnalysis] = useState<AIAnalysisResponse | null>(null);
   const [savedToCloudFeedback, setSavedToCloudFeedback] = useState(false);
   const [copiedBrief, setCopiedBrief] = useState(false);
-  const [placeholderIndex, setPlaceholderIndex] = useState(0);
-
-  // Rotate placeholder text cleanly without DOM overlap
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setPlaceholderIndex((prev) => (prev + 1) % SAMPLE_SCENARIOS.length);
-    }, 4000);
-    return () => clearInterval(interval);
-  }, []);
 
   const handleAnalyze = async (textToAnalyze?: string) => {
     let text = (textToAnalyze ?? searchQuery).trim();
     if (!text) {
-      // If user clicks analyze on empty query, auto-fill current sample scenario
-      text = SAMPLE_SCENARIOS[placeholderIndex];
+      // If user clicks analyze on empty query, auto-fill first sample scenario
+      text = SAMPLE_SCENARIOS[0];
       setSearchQuery(text);
     }
 
@@ -109,11 +102,6 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
     <div className="w-full flex-grow flex flex-col items-center max-w-[1280px] mx-auto px-4 sm:px-8 md:px-10 py-6 sm:py-8">
       {/* Hero Intake Section */}
       <section className="w-full max-w-4xl flex flex-col items-center text-center gap-6 mb-12 mt-2">
-        <div className="flex items-center gap-2 px-3.5 py-1 bg-[#006c4a]/10 border border-[#006c4a]/20 rounded-full text-[#006c4a] text-[12px] font-semibold tracking-wide uppercase">
-          <span className="material-symbols-outlined text-[15px]">verified</span>
-          <span>Statutory Civic Legal Redressal Engine</span>
-        </div>
-
         <h1 className="font-headline text-[36px] sm:text-[46px] font-bold text-[#0F172A] tracking-tight leading-tight">
           <FoldText
             text="What issue are you facing?"
@@ -144,7 +132,7 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
           </span>
         </div>
 
-        {/* Clean, Non-Glitchy Search & Intake Bar */}
+        {/* Search & Intake Bar with Live ReactBits TextType Animation */}
         <div className="w-full relative group mt-2">
           <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-[#64748B] z-20">
             <span className="material-symbols-outlined text-[22px]">search</span>
@@ -154,12 +142,29 @@ ${aiAnalysis.vulnerabilities?.map((v) => `• ${v}`).join('\n') || 'None identif
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
+            onFocus={() => setIsInputFocused(true)}
+            onBlur={() => setIsInputFocused(false)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAnalyze();
             }}
-            placeholder={`e.g. ${SAMPLE_SCENARIOS[placeholderIndex]}`}
-            className="w-full pl-12 pr-36 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[15px] sm:text-[16px] text-[#0F172A] placeholder:text-[#94A3B8] placeholder:text-[14px] shadow-sm transition-all duration-200"
+            placeholder={isInputFocused ? '' : ''}
+            className="w-full pl-12 pr-36 py-4 rounded-xl bg-white border border-[#CBD5E1] focus:border-[#0F172A] focus:ring-2 focus:ring-[#0F172A]/10 text-[15px] sm:text-[16px] text-[#0F172A] shadow-sm transition-all duration-200"
           />
+
+          {!searchQuery && !isInputFocused && (
+            <div className="absolute inset-y-0 left-12 right-36 flex items-center pointer-events-none text-[#64748B] text-[14px] sm:text-[15.5px] truncate overflow-hidden">
+              <span className="text-[#94A3B8] mr-1.5 shrink-0 hidden sm:inline">e.g.</span>
+              <TextType
+                text={SAMPLE_SCENARIOS}
+                typingSpeed={35}
+                deletingSpeed={18}
+                pauseDuration={2400}
+                cursor="▍"
+                cursorClassName="text-[#006c4a] font-normal"
+                className="text-[#64748B] truncate"
+              />
+            </div>
+          )}
 
           {searchQuery && (
             <button

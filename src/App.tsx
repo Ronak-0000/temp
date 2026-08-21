@@ -55,19 +55,11 @@ export default function App() {
     const unsubscribe = subscribeToUserCases(
       user.uid,
       (remoteCases) => {
+        setCases(remoteCases);
         if (remoteCases.length > 0) {
-          setCases(remoteCases);
-          // ensure valid selectedCaseId
           if (!remoteCases.some((c) => c.id === selectedCaseId)) {
             setSelectedCaseId(remoteCases[0].id);
           }
-        } else {
-          // If remote is empty, seed demo cases to user's Firestore
-          INITIAL_CASES.forEach((demoCase) => {
-            saveUserCaseToFirestore(user.uid, demoCase).catch((err) =>
-              console.error('Error seeding demo case:', err)
-            );
-          });
         }
       },
       (err) => {

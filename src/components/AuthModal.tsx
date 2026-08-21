@@ -7,12 +7,13 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { signIn, signInAsGuest, authError, clearAuthError } = useAuth();
+  const { signIn, signInEmail, signUpEmail, authError, clearAuthError } = useAuth();
+  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [loadingGoogle, setLoadingGoogle] = useState(false);
-  const [loadingCitizen, setLoadingCitizen] = useState(false);
-  const [customName, setCustomName] = useState('Citizen Requester');
-  const [customEmail, setCustomEmail] = useState('citizen@caseloop.app');
-  const [showCustomForm, setShowCustomForm] = useState(false);
+  const [loadingEmail, setLoadingEmail] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
 
   if (!isOpen) return null;
@@ -25,43 +26,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       await signIn();
       onClose();
     } catch (err: any) {
-      console.warn('Google sign in note:', err);
-      if (err?.message?.includes('authorized') || err?.message?.includes('domain')) {
+      if (err?.code === 'auth/unauthorized-domain' || err?.message?.includes('authorized')) {
         setLocalError(
-          'Render Domain Note: If running on Render or custom domain, ensure your domain is added in Firebase Console > Authentication > Settings > Authorized Domains. We have activated your Instant Citizen Session!'
+          'Google Sign-in: This domain is not listed in your Firebase Authorized Domains. You can use Email Sign-in below or add your domain in Firebase Console.'
         );
       } else {
-        setLocalError(err?.message || 'Google sign-in popup closed. Using Instant Citizen Session.');
+        setLocalError(err?.message || 'Google sign-in popup was closed.');
       }
     } finally {
       setLoadingGoogle(false);
     }
   };
 
-  const handleInstantCitizenAuth = async (name?: string, email?: string) => {
-    setLoadingCitizen(true);
+  const handleEmailAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim() || !password.trim()) {
+      setLocalError('Please enter both email and password.');
+      return;
+    }
+
+    setLoadingEmail(true);
     setLocalError(null);
     clearAuthError();
+
     try {
-      await signInAsGuest(name || customName, email || customEmail);
+      if (authMode === 'signup') {
+        await signUpEmail(email.trim(), password, displayName.trim());
+      } else {
+        await signInEmail(email.trim(), password);
+      }
       onClose();
     } catch (err: any) {
-      setLocalError(err?.message || 'Failed to sign in as citizen.');
+      setLocalError(err?.message || 'Authentication failed. Please check your details.');
     } finally {
-      setLoadingCitizen(false);
+      setLoadingEmail(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150">
       <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-[#CBD5E1] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="px-6 py-5 bg-[#0F172A] text-white flex justify-between items-center">
           <div className="flex items-center gap-2.5">
-            <span className="material-symbols-outlined text-[#006c4a] text-[26px]">lock_person</span>
+            <span className="material-symbols-outlined text-[#006c4a] text-[24px]">gavel</span>
             <div>
-              <h3 className="font-headline font-bold text-[18px]">CaseLoop Citizen Sign-In</h3>
-              <p className="text-[12px] text-slate-300">Firebase Firestore Cloud Real-Time Vault</p>
+              <h3 className="font-headline font-bold text-[18px]">
+                {authMode === 'signin' ? 'Sign in to CaseLoop' : 'Create Free Account'}
+              </h3>
+              <p className="text-[12px] text-slate-300">Sync your cases & legal notice drafts</p>
             </div>
           </div>
           <button
@@ -74,10 +87,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
         {/* Body */}
         <div className="p-6 flex flex-col gap-4">
-          <p className="text-[13.5px] text-[#475569] leading-relaxed">
-            Sign in to sync your legal cases, notice drafts, extracted facts, and statutory deadlines in real-time across devices.
-          </p>
-
           {(localError || authError) && (
             <div className="bg-[#FEF2F2] border border-[#FCA5A5] rounded-xl p-3.5 text-[12.5px] text-[#991B1B] flex items-start gap-2.5">
               <span className="material-symbols-outlined text-[18px] text-[#DC2626] shrink-0 mt-0.5">
@@ -85,66 +94,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               </span>
               <div className="flex-grow">
                 <p className="font-semibold">Notice</p>
-                <p className="mt-0.5">{localError || authError}</p>
+                <p className="mt-0.5 leading-relaxed">{localError || authError}</p>
               </div>
             </div>
           )}
 
-          {/* Option 1: 1-Click Instant Citizen Sign-In (Guaranteed to work everywhere including Render) */}
-          <button
-            onClick={() => handleInstantCitizenAuth('Citizen Requester', 'citizen@caseloop.app')}
-            disabled={loadingGoogle || loadingCitizen}
-            className="w-full py-3.5 px-4 bg-[#006c4a] hover:bg-[#005137] text-white font-bold rounded-xl text-[14px] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md hover:scale-[1.01] disabled:opacity-50"
-          >
-            {loadingCitizen ? (
-              <>
-                <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
-                <span>Connecting Cloud Session...</span>
-              </>
-            ) : (
-              <>
-                <span className="material-symbols-outlined text-[18px]">bolt</span>
-                <span>1-Click Instant Citizen Sign-In</span>
-              </>
-            )}
-          </button>
-
-          {/* Quick Demo Persona Chips */}
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3 flex flex-col gap-2">
-            <span className="text-[11.5px] font-semibold text-[#64748B]">
-              Quick Demo Personas (1-Click Instant Login):
-            </span>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => handleInstantCitizenAuth('Adv. Maya Rao', 'maya.rao@legal.in')}
-                className="text-[11.5px] bg-white border border-[#CBD5E1] hover:border-[#006c4a] px-2.5 py-1 rounded-md text-[#334155] hover:text-[#006c4a] font-medium transition-colors cursor-pointer shadow-2xs"
-              >
-                ⚖️ Adv. Maya Rao (Advocate)
-              </button>
-              <button
-                type="button"
-                onClick={() => handleInstantCitizenAuth('Alex Vance', 'alex.vance@consumer.org')}
-                className="text-[11.5px] bg-white border border-[#CBD5E1] hover:border-[#006c4a] px-2.5 py-1 rounded-md text-[#334155] hover:text-[#006c4a] font-medium transition-colors cursor-pointer shadow-2xs"
-              >
-                🛡️ Alex Vance (Consumer)
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center my-0.5">
-            <div className="flex-grow border-t border-[#E2E8F0]"></div>
-            <span className="px-3 text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider">
-              OR GOOGLE AUTH
-            </span>
-            <div className="flex-grow border-t border-[#E2E8F0]"></div>
-          </div>
-
-          {/* Option 2: Google Sign-In */}
+          {/* Option 1: Continue with Google */}
           <button
             onClick={handleGoogleAuth}
-            disabled={loadingGoogle || loadingCitizen}
-            className="w-full py-2.5 px-4 bg-white hover:bg-[#F8FAFC] border border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A] font-semibold rounded-xl text-[13.5px] flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-xs disabled:opacity-50"
+            disabled={loadingGoogle || loadingEmail}
+            className="w-full py-3 px-4 bg-white hover:bg-[#F8FAFC] border-2 border-[#CBD5E1] hover:border-[#0F172A] text-[#0F172A] font-semibold rounded-xl text-[14px] flex items-center justify-center gap-3 transition-all cursor-pointer shadow-xs disabled:opacity-50"
           >
             {loadingGoogle ? (
               <>
@@ -176,62 +135,114 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             )}
           </button>
 
-          {/* Toggle custom name input */}
-          <div>
-            <button
-              onClick={() => setShowCustomForm(!showCustomForm)}
-              className="text-[12px] text-[#64748B] hover:text-[#0F172A] font-medium flex items-center gap-1 cursor-pointer"
-            >
-              <span className="material-symbols-outlined text-[15px]">
-                {showCustomForm ? 'expand_less' : 'tune'}
-              </span>
-              <span>{showCustomForm ? 'Hide Custom Profile' : 'Custom Name & Email Login'}</span>
-            </button>
+          <div className="flex items-center my-1">
+            <div className="flex-grow border-t border-[#E2E8F0]"></div>
+            <span className="px-3 text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider">
+              OR EMAIL LOGIN
+            </span>
+            <div className="flex-grow border-t border-[#E2E8F0]"></div>
+          </div>
 
-            {showCustomForm && (
-              <div className="mt-2 p-3 bg-[#F1F5F9] rounded-xl flex flex-col gap-2.5 text-[13px] animate-in fade-in duration-150">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#475569] mb-0.5">
-                    Citizen Display Name
-                  </label>
-                  <input
-                    type="text"
-                    value={customName}
-                    onChange={(e) => setCustomName(e.target.value)}
-                    className="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-1.5 text-[13px] text-[#0F172A] outline-none focus:border-[#006c4a]"
-                    placeholder="e.g. John Citizen"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#475569] mb-0.5">
-                    Email / Legal ID
-                  </label>
-                  <input
-                    type="email"
-                    value={customEmail}
-                    onChange={(e) => setCustomEmail(e.target.value)}
-                    className="w-full bg-white border border-[#CBD5E1] rounded-lg px-3 py-1.5 text-[13px] text-[#0F172A] outline-none focus:border-[#006c4a]"
-                    placeholder="e.g. john@citizen.org"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleInstantCitizenAuth(customName, customEmail)}
-                  className="bg-[#0F172A] hover:bg-[#1E293B] text-white py-1.5 px-3 rounded-lg text-[12px] font-semibold cursor-pointer transition-colors mt-1"
-                >
-                  Save & Enter Workspace
-                </button>
+          {/* Toggle between Sign in and Sign up */}
+          <div className="flex bg-[#F1F5F9] p-1 rounded-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('signin');
+                setLocalError(null);
+                clearAuthError();
+              }}
+              className={`flex-1 py-1.5 text-[13px] font-semibold rounded-lg transition-all cursor-pointer ${
+                authMode === 'signin'
+                  ? 'bg-white text-[#0F172A] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAuthMode('signup');
+                setLocalError(null);
+                clearAuthError();
+              }}
+              className={`flex-1 py-1.5 text-[13px] font-semibold rounded-lg transition-all cursor-pointer ${
+                authMode === 'signup'
+                  ? 'bg-white text-[#0F172A] shadow-xs'
+                  : 'text-[#64748B] hover:text-[#0F172A]'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          {/* Option 2: Email Form */}
+          <form onSubmit={handleEmailAuth} className="flex flex-col gap-3">
+            {authMode === 'signup' && (
+              <div>
+                <label className="block text-[12px] font-semibold text-[#475569] mb-1">
+                  Full Name
+                </label>
+                <input
+                  type="text"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="e.g. John Doe"
+                  className="w-full bg-white border border-[#CBD5E1] rounded-xl px-3.5 py-2.5 text-[14px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+                />
               </div>
             )}
-          </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#475569] mb-1">
+                Email Address
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="name@example.com"
+                required
+                className="w-full bg-white border border-[#CBD5E1] rounded-xl px-3.5 py-2.5 text-[14px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#475569] mb-1">
+                Password
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                required
+                minLength={6}
+                className="w-full bg-white border border-[#CBD5E1] rounded-xl px-3.5 py-2.5 text-[14px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loadingEmail || loadingGoogle}
+              className="w-full py-3 px-4 bg-[#006c4a] hover:bg-[#005137] text-white font-bold rounded-xl text-[14px] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md mt-1 disabled:opacity-50"
+            >
+              {loadingEmail ? (
+                <>
+                  <span className="material-symbols-outlined text-[18px] animate-spin">sync</span>
+                  <span>{authMode === 'signin' ? 'Signing In...' : 'Creating Account...'}</span>
+                </>
+              ) : (
+                <span>{authMode === 'signin' ? 'Sign In with Email' : 'Create Free Account'}</span>
+              )}
+            </button>
+          </form>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between text-[11.5px] text-[#64748B]">
-          <div className="flex items-center gap-1">
-            <span className="material-symbols-outlined text-[14px] text-[#006c4a]">security</span>
-            <span>Cloud Vault Active</span>
-          </div>
+        <div className="px-6 py-3 bg-[#F8FAFC] border-t border-[#E2E8F0] flex items-center justify-between text-[12px] text-[#64748B]">
+          <span>Protected with Firebase Auth</span>
           <button
             onClick={onClose}
             className="text-[#475569] hover:text-[#0F172A] font-semibold cursor-pointer"

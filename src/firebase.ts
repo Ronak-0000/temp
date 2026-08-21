@@ -3,7 +3,8 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  signInAnonymously,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
   updateProfile,
   signOut,
   User,
@@ -80,7 +81,7 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
   throw new Error(JSON.stringify(errInfo));
 }
 
-// Test connection on boot as required by skill
+// Test connection on boot
 export async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
@@ -104,8 +105,8 @@ export async function signInWithGoogle(): Promise<User> {
         doc(db, 'users', user.uid),
         {
           userId: user.uid,
-          email: user.email || 'citizen@caseloop.app',
-          displayName: user.displayName || 'Citizen Requester',
+          email: user.email || '',
+          displayName: user.displayName || 'Citizen User',
           photoURL: user.photoURL || '',
           createdAt: new Date().toISOString(),
           lastLoginAt: new Date().toISOString(),
@@ -123,37 +124,21 @@ export async function signInWithGoogle(): Promise<User> {
   }
 }
 
-// 1-Click Citizen / Guest Sign In (Works smoothly in all iframe & preview environments)
-export async function signInAsCitizen(
-  customName: string = 'Citizen Requester',
-  customEmail: string = 'citizen@caseloop.app'
-): Promise<User> {
+// Email & Password Sign In
+export async function signInWithEmail(email: string, pass: string): Promise<User> {
   try {
-    const result = await signInAnonymously(auth);
+    const result = await signInWithEmailAndPassword(auth, email, pass);
     const user = result.user;
 
-    try {
-      await updateProfile(user, {
-        displayName: customName,
-        photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      });
-    } catch (e) {
-      console.warn('Could not update anonymous profile displayName', e);
-    }
-
-    // Save user profile in Firestore
     const userDocPath = `users/${user.uid}`;
     try {
       await setDoc(
         doc(db, 'users', user.uid),
         {
           userId: user.uid,
-          email: customEmail || `${user.uid.slice(0, 8)}@citizen.local`,
-          displayName: customName,
-          photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          createdAt: new Date().toISOString(),
+          email: user.email,
+          displayName: user.displayName || email.split('@')[0],
           lastLoginAt: new Date().toISOString(),
-          authProvider: 'citizen_session',
         },
         { merge: true }
       );
@@ -163,7 +148,44 @@ export async function signInAsCitizen(
 
     return user;
   } catch (error: any) {
-    console.error('Citizen Sign-In Error:', error);
+    console.error('Email Sign-In Error:', error);
+    throw error;
+  }
+}
+
+// Email & Password Sign Up
+export async function signUpWithEmail(email: string, pass: string, displayName?: string): Promise<User> {
+  try {
+    const result = await createUserWithEmailAndPassword(auth, email, pass);
+    const user = result.user;
+
+    const name = displayName?.trim() || email.split('@')[0];
+    try {
+      await updateProfile(user, { displayName: name });
+    } catch (e) {
+      console.warn('Could not update profile name', e);
+    }
+
+    const userDocPath = `users/${user.uid}`;
+    try {
+      await setDoc(
+        doc(db, 'users', user.uid),
+        {
+          userId: user.uid,
+          email: user.email,
+          displayName: name,
+          createdAt: new Date().toISOString(),
+          lastLoginAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, userDocPath);
+    }
+
+    return user;
+  } catch (error: any) {
+    console.error('Email Sign-Up Error:', error);
     throw error;
   }
 }

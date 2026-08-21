@@ -60,25 +60,27 @@ export const MyFilingsDashboard: React.FC<MyFilingsDashboardProps> = ({
       <section className="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 pb-4 border-b border-[#E2E8F0]">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#166534] bg-[#DCFCE7] px-2.5 py-0.5 rounded-full border border-[#BBF7D0]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#166534] animate-pulse"></span>
-              {user ? 'Cloud Database Synced' : 'Local Storage Mode'}
-            </span>
-            {!user && (
+            {user ? (
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#166534] bg-[#DCFCE7] px-2.5 py-0.5 rounded-full border border-[#BBF7D0]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#166534]"></span>
+                Cloud Synced (Firebase)
+              </span>
+            ) : (
               <button
                 onClick={() => signIn()}
-                className="text-[11px] text-[#006c4a] font-semibold hover:underline cursor-pointer"
+                className="text-[12px] text-[#006c4a] font-semibold hover:underline cursor-pointer flex items-center gap-1"
               >
-                Sign in to sync across devices
+                <span className="material-symbols-outlined text-[14px]">login</span>
+                <span>Sign in to save filings across devices</span>
               </button>
             )}
           </div>
           <h1 className="font-headline text-[28px] sm:text-[36px] font-bold text-[#0F172A] tracking-tight">
-            My Filings & Case Vault
+            My Filings
           </h1>
           <p className="text-[14.5px] text-[#64748B] mt-1 min-h-[22px]">
             <TextType
-              text="Real-time case docket, statutory clocks, automated notice drafts, and adversarial test scores."
+              text="Your saved legal notices, deadlines, and letters."
               typingSpeed={20}
               startDelay={150}
               showCursor={true}
