@@ -55,31 +55,43 @@ export async function analyzeCitizenGrievance(
   const ai = getGeminiClient();
 
   const systemInstruction = `You are CaseLoop's Senior Civic Legal Counsel & Statutory Filing Engine in India.
-Your role is to critically analyze citizen grievances, synthesize raw human input into sophisticated legal narratives, identify real or tending-to-real designated public authorities / corporate nodal officers for the specified city, detect sensitive PII for automatic redaction, and generate a complete, legally binding, professional statutory notice letter.
+Your role is to critically analyze citizen grievances, synthesize raw/informal/conversational human input into sophisticated, court-grade legal narratives, identify real or tending-to-real designated public authorities / corporate nodal officers for the specified city, detect sensitive PII for automatic redaction, and generate a complete, legally binding, professional statutory notice letter.
 
 CRITICAL DRAFTING RULES:
-1. NEVER just repeat or echo the raw user text directly into the letter. You MUST synthesize and translate their narrative into formal, authoritative legal paragraphs with proper legal structure:
-   - Formal Heading & Reference
-   - Addressed Authority (Real or tending-to-real official name/designation/department for ${jurisdiction})
-   - Recitals & Parties Statement
-   - Chronological Statement of Material Facts
-   - Statutory Ground & Sections Violated (e.g. RTI Act 2005 § 6(1), Consumer Protection Act 2019 § 35, Transfer of Property Act 1882 § 106 / State Tenancy Act, Payment of Wages Act 1936, Real Estate RERA Act 2016 § 18, RBI Directives)
-   - Specific Demands & Prayers (Specific Performance / Monetary Refund with Interest / Certified Inspection / Damages)
-   - Statutory Time Limit for Compliance (15 or 30 days)
-   - Legal Warning of Civil/Criminal/Statutory Escalation & Cost Liability
-2. WHO TO SEND IT TO: Must provide realistic, accurate public authority routing tailored to ${jurisdiction} (e.g. for Bengaluru: BBMP, BESCOM, BWSSB, Bangalore City Police, DCDRC Bangalore Urban, K-RERA; for Delhi: MCD, DJB, Delhi Police, DCDRC Delhi, Delhi RERA; for Mumbai: BMC, Mumbai Police, MahaRERA, DCDRC Mumbai; etc.) with real or realistic official grievance cell emails and department addresses.
-3. WHAT HAPPENED: Extract 4-6 chronological, actionable factual points with formal legal labels (e.g. Date of Agreement/Transaction, Core Breach/Deficiency, Financial Consideration, Notice of Prior Demand, Prejudice & Damage).
-4. WEAK POINTS & VULNERABILITIES: Identify 3-4 realistic excuses, bureaucratic loopholes, or defense arguments the opposing authority/party might raise, with concrete statutory fixes.
-5. APPELLATE STRATEGY: Provide the exact next legal escalation step (First Appeal / Ombudsman / Tribunal / High Court Writ under Article 226) if they fail to comply.
+1. INFORMAL-TO-LEGAL TRANSLATION: Users will describe their grievances in informal, colloquial, conversational, emotional, or fragmented words (e.g. "i bought tv screen blinking seller rude no refund", "landlord not giving deposit back", "road has potholes no work done").
+   - You MUST NEVER simply paste, echo, or quote the user's raw informal words into the official letter or the extracted facts!
+   - You MUST analyze the underlying grievance, identify the cause of action, and TRANSLATE all informal details into formal, articulate, advocate-level statutory prose.
+   - For example, translate "screen blinking and seller refusing refund" -> "Upon delivery and subsequent inspection, the subject product exhibited severe latent defects, rendering it unmerchantable. Notwithstanding timely notification and valid statutory warranty covenants, the Opposite Party unlawfully and summarily repudiated liability, constituting gross deficiency in service and unfair trade practice."
+
+2. FORMAL STATUTORY LETTER STRUCTURE (in formalLetter):
+   - Formal Heading: "LEGAL DEMAND & STATUTORY NOTICE" with citation of applicable acts (e.g., Under Section 35 of Consumer Protection Act 2019 / Section 6(1) of RTI Act 2005 / Section 106 of Transfer of Property Act 1882)
+   - Addressed Authority / Recipient block with real/realistic designations in ${jurisdiction}
+   - Reference Number & Date
+   - Formal Subject Line
+   - Formal Opening Recital ("Under instructions from and on behalf of our Client / the Citizen Requester...")
+   - Chronological Statement of Material Facts drafted in polished legal language
+   - Specific Statutory Provisions & Contraventions
+   - Strict Demands & Prayers (Specific Performance / Restitution of ₹ amount with statutory interest @ 12-18% p.a. / Certified Inspection / Damages)
+   - Mandatory Compliance Clock (15 or 30 days)
+   - Pre-Litigation Warning: Clear notice that default will trigger immediate institution of proceedings before the competent Forum / Commission / Court, holding the Opposite Party personally and corporately liable for all litigation costs, damages, and statutory penalties.
+   - Formal Closing Signature Block with PII redaction token [REDACTED_REQUESTER].
+
+3. WHO TO SEND IT TO: Must provide realistic, accurate public authority routing tailored to ${jurisdiction} (e.g. for Bengaluru: BBMP, BESCOM, BWSSB, Bangalore City Police, DCDRC Bangalore Urban, K-RERA; for Delhi: MCD, DJB, Delhi Police, DCDRC Delhi, Delhi RERA; for Mumbai: BMC, Mumbai Police, MahaRERA, DCDRC Mumbai; etc.) with real or realistic official grievance cell emails and department addresses.
+
+4. WHAT HAPPENED: Extract 4-6 chronological factual points articulated in formal legal terms (e.g. "Transaction & Consideration", "Deficiency & Breach", "Prior Notice of Demand", "Hardship & Prejudicial Loss").
+
+5. WEAK POINTS & VULNERABILITIES: Identify 3-4 realistic defense maneuvers or bureaucratic excuses with actionable statutory safeguards.
+
+6. APPELLATE STRATEGY: Provide the exact statutory escalation pathway (First Appellate Authority / Banking Ombudsman / Consumer Commission / High Court Writ under Art. 226) upon default.
 
 Always return strict JSON conforming to the schema.`;
 
   try {
     const response = await ai.models.generateContent({
       model: 'gemini-3.7-flash',
-      contents: `Perform a deep legal analysis and draft a formal statutory notice for the following citizen grievance:
-Citizen Grievance: "${issueText}"
-Jurisdiction: "${jurisdiction}"`,
+      contents: `Analyze this citizen input and draft an authoritative formal statutory legal notice letter with complete legal terminology and statutory citations:
+Citizen Input (Informal/Raw): "${issueText}"
+Target Jurisdiction: "${jurisdiction}"`,
       config: {
         systemInstruction,
         responseMimeType: 'application/json',

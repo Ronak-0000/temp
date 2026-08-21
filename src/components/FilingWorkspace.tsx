@@ -743,30 +743,54 @@ ${currentCase.autoRedactEnabled ? '[REDACTED_REQUESTER]' : 'Authorized Requester
             </div>
           </div>
 
-          {/* Quick Legal Tuning Presets */}
-          <div className="flex flex-wrap gap-2 items-center">
-            <span className="text-[12px] font-bold text-[#64748B] uppercase tracking-wider mr-1">AI Polish:</span>
-            <button
-              onClick={() => handleGenerateAIDraft('Make notice more assertive, citing specific statutory penalties and personal cost liability.')}
-              disabled={generatingDraft}
-              className="bg-[#F8FAFC] hover:bg-[#E2E8F0] border border-[#CBD5E1] text-[#0F172A] px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors"
-            >
-              ⚖️ High Assertiveness & Costs
-            </button>
-            <button
-              onClick={() => handleGenerateAIDraft('Add explicit Section 10 Severability clause and certified inspection demand.')}
-              disabled={generatingDraft}
-              className="bg-[#F8FAFC] hover:bg-[#E2E8F0] border border-[#CBD5E1] text-[#0F172A] px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors"
-            >
-              📑 Section 10 Severability
-            </button>
-            <button
-              onClick={() => handleGenerateAIDraft('Include 48-Hour Urgent Life & Liberty notice invocation.')}
-              disabled={generatingDraft}
-              className="bg-[#F8FAFC] hover:bg-[#E2E8F0] border border-[#CBD5E1] text-[#0F172A] px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors"
-            >
-              ⚡ 48-Hour Urgency Clause
-            </button>
+          {/* Quick Legal Tuning & Informal-to-Formal AI Refinement */}
+          <div className="flex flex-col gap-3 bg-[#F8FAFC] border border-[#E2E8F0] p-4 rounded-xl">
+            <div className="flex flex-wrap gap-2 items-center">
+              <span className="text-[12px] font-bold text-[#64748B] uppercase tracking-wider mr-1">Quick Legal Presets:</span>
+              <button
+                onClick={() => handleGenerateAIDraft('Make notice more assertive, citing specific statutory penalties and personal cost liability.')}
+                disabled={generatingDraft}
+                className="bg-white hover:bg-[#E2E8F0] border border-[#CBD5E1] text-[#0F172A] px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors"
+              >
+                ⚖️ High Assertiveness & Costs
+              </button>
+              <button
+                onClick={() => handleGenerateAIDraft('Add explicit Section 10 Severability clause and certified inspection demand.')}
+                disabled={generatingDraft}
+                className="bg-white hover:bg-[#E2E8F0] border border-[#CBD5E1] text-[#0F172A] px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors"
+              >
+                📑 Section 10 Severability
+              </button>
+              <button
+                onClick={() => handleGenerateAIDraft('Include 48-Hour Urgent Life & Liberty notice invocation.')}
+                disabled={generatingDraft}
+                className="bg-white hover:bg-[#E2E8F0] border border-[#CBD5E1] text-[#0F172A] px-2.5 py-1 rounded-lg text-[12px] font-medium cursor-pointer transition-colors"
+              >
+                ⚡ 48-Hour Urgency Clause
+              </button>
+            </div>
+
+            {/* Custom Informal-to-Formal Instruction Box */}
+            <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t border-[#E2E8F0]">
+              <input
+                type="text"
+                value={customDraftPrompt}
+                onChange={(e) => setCustomDraftPrompt(e.target.value)}
+                placeholder="Tell AI in plain words what to add or change (e.g. 'tell them I am a student, demand ₹25k mental agony compensation and 18% interest')..."
+                className="flex-1 bg-white border border-[#CBD5E1] rounded-xl px-3.5 py-2 text-[13px] text-[#0F172A] outline-none focus:border-[#006c4a]"
+              />
+              <button
+                type="button"
+                onClick={() => handleGenerateAIDraft()}
+                disabled={generatingDraft || !customDraftPrompt.trim()}
+                className="bg-[#006c4a] hover:bg-[#005137] text-white px-4 py-2 rounded-xl text-[12.5px] font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0"
+              >
+                <span className="material-symbols-outlined text-[16px]">
+                  {generatingDraft ? 'sync' : 'auto_fix_high'}
+                </span>
+                <span>{generatingDraft ? 'Drafting...' : 'Translate to Legal Letter'}</span>
+              </button>
+            </div>
           </div>
 
           {/* Large, Clean Full-Text Notice Area */}

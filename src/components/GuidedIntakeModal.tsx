@@ -294,7 +294,7 @@ Location: ${selectedCity}
             <span className="w-5 h-5 rounded-full bg-[#006c4a] text-white flex items-center justify-center text-[11px]">
               1
             </span>
-            <span>1. What Happened?</span>
+            <span>What Happened?</span>
           </button>
 
           <button
@@ -311,7 +311,7 @@ Location: ${selectedCity}
             <span className="w-5 h-5 rounded-full bg-[#0F172A] text-white flex items-center justify-center text-[11px]">
               2
             </span>
-            <span>2. Key Details & Relief</span>
+            <span>Key Details & Relief</span>
           </button>
 
           <button
@@ -328,7 +328,7 @@ Location: ${selectedCity}
             <span className="w-5 h-5 rounded-full bg-[#166534] text-white flex items-center justify-center text-[11px]">
               3
             </span>
-            <span>3. Legal Standing</span>
+            <span>Legal Standing</span>
           </button>
         </div>
 
