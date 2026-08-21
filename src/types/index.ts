@@ -11,6 +11,9 @@ export interface OfficerRoute {
   avatar: string;
   jurisdiction: string;
   email?: string;
+  address?: string;
+  portalUrl?: string;
+  designationNote?: string;
 }
 
 export interface LegalCase {
@@ -25,6 +28,7 @@ export interface LegalCase {
   deadlineText?: string;
   filedDate?: string;
   description: string;
+  formalLetter?: string;
   rawIntakeText: string;
   redactedText: string;
   piiItems: Array<{ id: string; original: string; type: string; masked: boolean }>;
@@ -40,6 +44,11 @@ export interface LegalCase {
   daysRemaining: number;
   revisionCount: number;
   lastEdited: string;
+  vulnerabilities?: string[];
+  recommendedFixes?: string[];
+  appellateStrategy?: string;
+  statutoryClauses?: string[];
+  recommendedExhibits?: string[];
 }
 
 export interface Rulebook {

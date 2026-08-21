@@ -12,6 +12,9 @@ export interface AIAnalysisResponse {
     avatar: string;
     jurisdiction: string;
     email: string;
+    address?: string;
+    portalUrl?: string;
+    designationNote?: string;
   };
   facts: Array<{ label: string; value: string }>;
   requestScope: string;
@@ -21,12 +24,18 @@ export interface AIAnalysisResponse {
   daysRemaining: number;
   initialScore: number;
   legalDiagnosis: string;
+  formalLetter: string;
   vulnerabilities: string[];
   recommendedFixes: string[];
+  appellateStrategy: string;
+  statutoryClauses?: string[];
+  recommendedExhibits?: string[];
 }
 
 export interface AIFilingDraftResponse {
   formalLetter: string;
+  subjectLine?: string;
+  recipientBlock?: string;
   statutoryClauses: string[];
   recommendedExhibits: string[];
 }
@@ -42,6 +51,7 @@ export interface AIStressTestResponse {
     fixActionText: string;
   }>;
   strengths: string[];
+  recommendedFixes?: string[];
   appellateStrategy: string;
 }
 
@@ -53,6 +63,19 @@ export interface AIDecodedResponse {
   recommendedAction: string;
   appealDeadlineDays: number;
   suggestedRebuttal: string;
+  plainEnglish?: string;
+  recommendedNextStep?: string;
+}
+
+export interface AuthoritySearchResult {
+  department: string;
+  officerTitle: string;
+  nodalEmail: string;
+  officeAddress: string;
+  grievancePortal: string;
+  helpline: string;
+  statute: string;
+  searchSummary: string;
 }
 
 export async function analyzeIssueApi(
@@ -68,6 +91,24 @@ export async function analyzeIssueApi(
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
     throw new Error(err.error || `Failed to analyze issue (${response.status})`);
+  }
+
+  return response.json();
+}
+
+export async function searchOfficerApi(
+  query: string,
+  city: string = 'Bengaluru'
+): Promise<AuthoritySearchResult> {
+  const response = await fetch('/api/search-officer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, city }),
+  });
+
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error(err.error || `Failed to search directory (${response.status})`);
   }
 
   return response.json();
@@ -183,6 +224,3 @@ export async function auditRtiApi(
 
   return response.json();
 }
-
-
-

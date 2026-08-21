@@ -6,6 +6,7 @@ import {
   interpretAgencyResponse,
   analyzeUploadedDocument,
   auditRtiApplication,
+  searchAuthorityDirectory,
 } from './gemini';
 
 export const apiRouter = Router();
@@ -34,6 +35,23 @@ apiRouter.post('/analyze-issue', async (req: Request, res: Response) => {
   } catch (error: any) {
     console.error('API /analyze-issue error:', error);
     res.status(500).json({ error: error?.message || 'Failed to analyze issue' });
+  }
+});
+
+// Search real public authority / nodal contacts
+apiRouter.post('/search-officer', async (req: Request, res: Response) => {
+  try {
+    const { query, city } = req.body;
+    if (!query || typeof query !== 'string') {
+      res.status(400).json({ error: 'query is required' });
+      return;
+    }
+
+    const result = await searchAuthorityDirectory(query, city || 'Bengaluru');
+    res.json(result);
+  } catch (error: any) {
+    console.error('API /search-officer error:', error);
+    res.status(500).json({ error: error?.message || 'Failed to search authority directory' });
   }
 });
 
@@ -127,4 +145,3 @@ apiRouter.post('/interpret-response', async (req: Request, res: Response) => {
     res.status(500).json({ error: error?.message || 'Failed to interpret response' });
   }
 });
-
